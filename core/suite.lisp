@@ -45,14 +45,41 @@
 (defparameter *rove-standard-output* nil)
 (defparameter *rove-error-output* nil)
 
+;; RUN-SYSTEM is often called from an ASDF TEST-OP perform:
+;;   :perform (test-op (o c) (symbol-call :rove :run c))
+;; TEST-OP already did LOAD-OP on the system, and loading it again from
+;; inside the perform nests an OPERATE, which makes ASDF warn
+;; "Deprecated recursive use of (OPERATE ...)". So skip the load there.
+;; A direct (REPL) call still loads, which also picks up edited files.
+
+(defun inside-asdf-action-p ()
+  "True while ASDF is performing an action, i.e. a nested OPERATE here
+would signal ASDF's RECURSIVE-OPERATE warning. Looked up by name so
+an ASDF older than 3.3 (no sessions) simply answers NIL."
+  (let ((session-var (find-symbol "*ASDF-SESSION*" :asdf))
+        (actions-fn (find-symbol "VISITING-ACTION-LIST" :asdf)))
+    (and session-var actions-fn
+         (boundp session-var)
+         (let ((session (symbol-value session-var)))
+           (and session
+                (fboundp actions-fn)
+                (not (null (funcall actions-fn session))))))))
+
+(defun system-load-needed-p (system)
+  "Whether RUN-SYSTEM should load SYSTEM before running its suites:
+always, unless we are inside an ASDF action and SYSTEM is already loaded."
+  (not (and (inside-asdf-action-p)
+            (asdf:component-loaded-p system))))
+
 (defgeneric run-system (system)
   (:method ((system symbol))
     (run-system (asdf:find-system system)))
   (:method ((system string))
     (run-system (asdf:find-system system)))
   (:method ((system asdf:system))
-    #+quicklisp (ql:quickload (asdf:component-name system) :silent t)
-    #-quicklisp (asdf:load-system (asdf:component-name system))
+    (when (system-load-needed-p system)
+      #+quicklisp (ql:quickload (asdf:component-name system) :silent t)
+      #-quicklisp (asdf:load-system (asdf:component-name system)))
 
     (system-tests-begin *stats* system)
     (with-context (context :name (asdf:component-name system))

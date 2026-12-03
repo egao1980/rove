@@ -24,6 +24,7 @@
   (:import-from #:rove/reporter/spec
                 #:spec-reporter)
   (:import-from #:rove/reporter/dot)
+  (:import-from #:rove/reporter/none)
   (:import-from #:uiop)
   (:import-from #:cl-ppcre)
   (:export #:run
