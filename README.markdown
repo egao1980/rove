@@ -236,6 +236,22 @@ Evaluates before/after running a each test in the package.
 
 `yield` is bound lexically inside `deffixture` bodies (as the symbol `YIELD` of the package the fixture is read in); `rove` does not export it, so packages using both `rove` and a library that exports `yield` (e.g. sxql) do not get a name conflict. `fixture-yield` is the exported equivalent.
 
+### Property tests (rove/property)
+
+Opt-in system: depend on `"rove/property"` and use package `rove/property`. Plain `rove` does not load it.
+
+```common-lisp
+(deftest reverse-twice
+  (for-all ((l (gen-list (gen-integer))))
+    :examples 200
+    (equal l (reverse (reverse l)))))
+
+(defproperty below-1000 ((x (gen-integer)))
+  (< x 1000))   ; fails; shrinks to X = 1000, prints the seed
+```
+
+Generators: `gen-integer` `gen-float` `gen-boolean` `gen-character` `gen-string` `gen-list` `gen-alist` `gen-instance` `gen-constant` `gen-element`. Combinators: `gen-map` `gen-bind` `gen-such-that` (`gen-filter`) `gen-one-of` `gen-tuple` `gen-frequency`. Settings: `*property-seed*` `*property-examples*` `*property-deadline*` `*property-max-shrinks*`, or `:seed` `:examples` `:deadline` `:max-shrinks` before the body. `check-property` returns a `property-result` for programmatic use.
+
 ### run (package &key style env marks shard shards junit-file)
 
 ```common-lisp

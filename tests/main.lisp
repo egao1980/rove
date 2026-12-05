@@ -41,4 +41,5 @@
   (testing-returns-the-body-result)
   (assert (rove:run :rove/tests/parametrize))
   (assert (rove:run :rove/tests/gaps))
-  (assert (rove:run :rove/tests/nested-operate)))
+  (assert (rove:run :rove/tests/nested-operate))
+  (assert (rove:run :rove/tests/property)))
