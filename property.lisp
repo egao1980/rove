@@ -56,6 +56,7 @@
            #:generator-exhausted-generator
            #:generator-exhausted-tries
            #:property-unsatisfiable
+           #:property-unsatisfiable-skipped
            #:deadline-exceeded
            #:deadline-exceeded-elapsed
            #:deadline-exceeded-deadline
@@ -716,6 +717,53 @@ fails and its recorded choices are shortlex-smaller. True on adoption."
                               (setf progress t)))))))
     progress))
 
+;;; Duplicated choices (Hypothesis minimize_duplicated_choices). Two
+;;; equal values the property needs equal, like (n n) or a run "bbb",
+;;; fail to shrink one at a time: lowering one breaks the equality. So
+;;; every choice of the same kind and value is lowered as one.
+
+(defun replace-many (sh indices value)
+  (let ((b (copy-seq (sh-best sh))))
+    (when (every (lambda (i) (< i (length b))) indices)
+      (dolist (i indices) (setf (svref b i) value))
+      (consider sh b))))
+
+(defun duplicated-groups (sh)
+  "Index lists of non-zero choices that share kind and value, two or
+more per group, ordered by first index."
+  (let ((table (make-hash-table :test 'equal))
+        (order '()))
+    (loop for v across (sh-best sh)
+          for k across (sh-best-kinds sh)
+          for i from 0
+          when (plusp v)
+            do (let ((key (cons k v)))
+                 (unless (gethash key table) (push key order))
+                 (push i (gethash key table))))
+    (loop for key in (nreverse order)
+          for group = (reverse (gethash key table))
+          when (rest group) collect group)))
+
+(defun group-value (sh group)
+  "Shared value of GROUP in the current best, or NIL when an earlier
+adoption changed any of its choices."
+  (let ((b (sh-best sh)) (kinds (sh-best-kinds sh)) (i0 (first group)))
+    (when (every (lambda (i) (and (< i (length b))
+                                  (eql (svref b i) (svref b i0))
+                                  (eq (svref kinds i) (svref kinds i0))))
+                 group)
+      (svref b i0))))
+
+(defun pass-lower-duplicates (sh)
+  "Binary-search one shared, lower value for each group of equal choices."
+  (let ((progress nil))
+    (dolist (group (duplicated-groups sh) progress)
+      (let ((v (group-value sh group)))
+        (when (and v (plusp v))
+          (let ((before (sh-shrinks sh)))
+            (bin-search-down 0 v (lambda (k) (replace-many sh group k)))
+            (when (> (sh-shrinks sh) before) (setf progress t))))))))
+
 (defun decode-numeric (kind c)
   (ecase kind (:plain c) (:zigzag (unzigzag c))))
 
@@ -768,7 +816,7 @@ fails and its recorded choices are shortlex-smaller. True on adoption."
   (loop until (sh-done-p sh)
         do (let ((progress nil))
              (dolist (pass (list #'pass-delete #'pass-zero #'pass-lower
-                                 #'pass-redistribute))
+                                 #'pass-lower-duplicates #'pass-redistribute))
                (when (funcall pass sh) (setf progress t)))
              (unless progress
                (setf progress (pass-sweep sh)))

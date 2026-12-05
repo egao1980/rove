@@ -13,6 +13,27 @@
 (defun point-plist (p)
   (list :x (point-x p) :y (point-y p)))
 
+(defun rle-encode (string)
+  "\"aaab\" => \"3a1b\": each run as its length in decimal, then the character."
+  (with-output-to-string (out)
+    (loop with i = 0
+          while (< i (length string))
+          do (let* ((c (char string i))
+                    (j (or (position c string :start i :test-not #'char=)
+                           (length string))))
+               (format out "~d~c" (- j i) c)
+               (setf i j)))))
+
+(defun rle-decode-buggy (code)
+  "The bug: reads one digit per count, so a run of 10 or more breaks."
+  (with-output-to-string (out)
+    (loop with i = 0
+          while (< i (length code))
+          do (loop repeat (or (digit-char-p (char code i))
+                              (error "Not a count digit: ~S" (char code i)))
+                   do (write-char (char code (1+ i)) out))
+             (incf i 2))))
+
 (defparameter *cases*
   ;; name → (generator-thunk property &optional normalize)
   (list
@@ -49,7 +70,16 @@
          (lambda (v) (not (stringp v))))
    (list "tuple-ordered"
          (lambda () (gen-tuple (gen-integer) (gen-integer)))
-         (lambda (pair) (<= (first pair) (second pair))))))
+         (lambda (pair) (<= (first pair) (second pair))))
+   ;; Equal choices that must shrink together (cl-stack#606).
+   (list "equal-pair-ge-5"
+         (lambda () (gen-list (gen-integer :min 0 :max 100)))
+         (lambda (l) (not (and (= (length l) 2) (= (first l) (second l))
+                               (>= (first l) 5)))))
+   (list "run-of-3" (lambda () (gen-string :alphabet "ab"))
+         (lambda (s) (not (or (search "aaa" s) (search "bbb" s)))))
+   (list "rle-roundtrip" (lambda () (gen-string :alphabet "ab"))
+         (lambda (s) (string= s (rle-decode-buggy (rle-encode s)))))))
 
 (defun gold-rows ()
   (with-open-file (in (asdf:system-relative-pathname
@@ -72,6 +102,31 @@
                  (funcall normalize
                           (first (property-result-counterexample result))))
           name))))
+
+(defparameter *coupled-cases* '("equal-pair-ge-5" "run-of-3" "rle-roundtrip")
+  "Cases whose minimum needs equal choices lowered together.")
+
+(defparameter *coupled-seeds* '(1 2 3 4 5 6 7 8 9 10))
+
+(defun coupled-rows ()
+  (loop for (name expected) in (gold-rows)
+        when (member name *coupled-cases* :test #'string=)
+          append (loop for seed in *coupled-seeds*
+                       collect (list name expected seed))))
+
+(deftest-parametrize coupled-choices-shrink-together-on-every-seed
+    ((name expected seed) :rows (coupled-rows))
+  (destructuring-bind (make-gen property &optional (normalize #'identity))
+      (rest (assoc name *cases* :test #'string=))
+    ;; 10000 examples, as the gold script: every seed finds a failure.
+    (let ((result (check-property (list (funcall make-gen)) property
+                                  :seed seed :examples 10000)))
+      (ng (property-result-passed-p result) name)
+      (ok (equal expected
+                 (funcall normalize
+                          (first (property-result-counterexample result))))
+          (format nil "~A seed ~D: ~S" name seed
+                  (first (property-result-counterexample result)))))))
 
 (deftest every-gold-entry-has-a-case
   (ok (equal (sort (mapcar #'first (gold-rows)) #'string<)
@@ -146,6 +201,18 @@
                                (constantly t)
                                :examples 10 :seed 1)
                'property-unsatisfiable)))
+
+(deftest unsatisfiable-reports-skipped-count
+  (ok (eq :external
+          (nth-value 1 (find-symbol "PROPERTY-UNSATISFIABLE-SKIPPED" :rove/property))))
+  (let ((c (handler-case
+               (check-property (list (gen-such-that (constantly nil) (gen-integer)
+                                                    :max-tries 5))
+                               (constantly t)
+                               :examples 10 :seed 1)
+             (property-unsatisfiable (c) c))))
+    (ok (typep c 'property-unsatisfiable))
+    (ok (eql 10 (property-unsatisfiable-skipped c)))))
 
 ;;; Generator shapes
 

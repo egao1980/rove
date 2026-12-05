@@ -16,4 +16,7 @@
   (:name "such-that-even-lt-100" :expected 100)
   (:name "one-of-not-string" :expected "")
   (:name "tuple-ordered" :expected (0 -1))
+  (:name "equal-pair-ge-5" :expected (5 5))
+  (:name "run-of-3" :expected "aaa")
+  (:name "rle-roundtrip" :expected "aaaaaaaaaa")
 )

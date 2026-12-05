@@ -30,6 +30,34 @@ class Point:
 
 SETTINGS = settings(database=None, max_examples=10_000)
 
+
+def rle_encode(s):
+    """"aaab" -> "3a1b": each run as its length in decimal, then the char."""
+    out, i = [], 0
+    while i < len(s):
+        j = i
+        while j < len(s) and s[j] == s[i]:
+            j += 1
+        out.append(f"{j - i}{s[i]}")
+        i = j
+    return "".join(out)
+
+
+def rle_decode_buggy(code):
+    """Bug: reads one digit per count, so runs of 10 or more break."""
+    out, i = [], 0
+    while i < len(code):
+        out.append(code[i + 1] * int(code[i]))
+        i += 2
+    return "".join(out)
+
+
+def rle_fails(s):
+    try:
+        return rle_decode_buggy(rle_encode(s)) != s
+    except Exception:
+        return True
+
 CASES = [
     ("int-lt-1000", st.integers(), lambda x: x >= 1000),
     ("int-gt-minus-1000", st.integers(), lambda x: x <= -1000),
@@ -57,6 +85,11 @@ CASES = [
      lambda v: isinstance(v, str)),
     ("tuple-ordered", st.tuples(st.integers(), st.integers()),
      lambda t: t[0] > t[1]),
+    # Equal choices that must shrink together (cl-stack#606).
+    ("equal-pair-ge-5", st.lists(st.integers(0, 100)),
+     lambda l: len(l) == 2 and l[0] == l[1] and l[0] >= 5),
+    ("run-of-3", st.text(alphabet="ab"), lambda s: "aaa" in s or "bbb" in s),
+    ("rle-roundtrip", st.text(alphabet="ab"), rle_fails),
 ]
 
 
