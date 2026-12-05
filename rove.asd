@@ -1,6 +1,6 @@
 (defsystem "rove"
   :class :package-inferred-system
-  :version "0.11.2"
+  :version "0.12.0"
   :author "Eitaro Fukamachi"
   :license "BSD 3-Clause"
   :depends-on ("rove/main" "dissect")
@@ -13,5 +13,6 @@
                "rove/tests/main"
                "rove/tests/parametrize"
                "rove/tests/gaps"
-               "rove/tests/nested-operate")
+               "rove/tests/nested-operate"
+               "rove/tests/property")
   :perform (test-op (o c) (symbol-call :rove/tests/main :run-all-tests)))
