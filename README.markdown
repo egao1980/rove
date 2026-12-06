@@ -232,7 +232,7 @@ Evaluates before/after running a each test in the package.
     (ok (probe-file dir))))
 ```
 
-`:scope :test` (default) re-runs setup/teardown each `with-fixture`. `:suite` / `:session` cache the yielded value (teardown after `yield` is skipped — use `teardown` / `defhook`).
+`:scope :test` (default) re-runs setup/teardown each `with-fixture`. `:suite` / `:session` cache the yielded value (teardown after `yield` is skipped — use `teardown` / `defhook`). `with-fixture` returns its body's values in every scope, on the first call and on cached calls.
 
 `yield` is bound lexically inside `deffixture` bodies (as the symbol `YIELD` of the package the fixture is read in); `rove` does not export it, so packages using both `rove` and a library that exports `yield` (e.g. sxql) do not get a name conflict. `fixture-yield` is the exported equivalent.
 

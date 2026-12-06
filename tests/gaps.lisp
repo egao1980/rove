@@ -59,6 +59,41 @@
       (ok (eq a :once))
       (ok (eq b :once)))))
 
+;;; WITH-FIXTURE returns the body's values, whatever the scope, on the
+;;; first (cache-miss) call and on the cached call alike.
+(deffixture suite-resource (:scope :suite)
+  (yield :resource))
+
+(deffixture session-resource (:scope :session)
+  (yield :resource))
+
+(deffixture test-resource ()
+  (yield :resource)
+  :teardown-value)
+
+(defun fixture-body-values (name)
+  (multiple-value-list
+   (rove/core/fixture::call-with-fixture
+    name (lambda (v) (values :body 42 v)))))
+
+(deftest fixture-returns-body-values
+  (testing ":suite scope, first and cached call"
+    (clear-fixture-caches :suite t)
+    (ok (equal '(:body 42 :resource) (fixture-body-values 'suite-resource)))
+    (ok (equal '(:body 42 :resource) (fixture-body-values 'suite-resource))))
+  (testing ":session scope, first and cached call"
+    (remhash 'session-resource rove/core/fixture:*session-fixture-cache*)
+    (ok (equal '(:body 42 :resource) (fixture-body-values 'session-resource)))
+    (ok (equal '(:body 42 :resource) (fixture-body-values 'session-resource))))
+  (testing ":test scope returns body values, not teardown's"
+    (ok (equal '(:body 42 :resource) (fixture-body-values 'test-resource))))
+  (testing "WITH-FIXTURE macro, no values and one value"
+    (clear-fixture-caches :suite t)
+    (ok (equal '() (multiple-value-list
+                    (with-fixture (v suite-resource) (declare (ignore v)) (values)))))
+    (ok (equal '(:x) (multiple-value-list
+                      (with-fixture (v suite-resource) (declare (ignore v)) :x))))))
+
 (deftest value-diff-text
   (let ((diff (format-value-diff "a" "b")))
     (ok (search "expected:" diff))
