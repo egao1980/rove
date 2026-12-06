@@ -36,25 +36,32 @@
     (clrhash *session-fixture-cache*)))
 
 (defun call-with-fixture (name continue)
+  "Run CONTINUE with the fixture value. Returns CONTINUE's values in every
+scope, on the first (cache-miss) call and on cached calls alike."
   (let* ((fx (find-fixture name))
-         (scope (fixture-scope fx)))
-    (ecase scope
-      (:test
-       (funcall (fixture-fn fx) continue))
-      ((:suite :session)
-       (let* ((cache (if (eq scope :suite)
-                         *suite-fixture-cache*
-                         *session-fixture-cache*))
-              (cell (gethash name cache)))
-         (if cell
-             (funcall continue (car cell))
-             ;; Cache the value; skip post-YIELD teardown (use suite TEARDOWN / DEFHOOK).
-             (catch 'rove-fixture-cache
-               (funcall (fixture-fn fx)
-                        (lambda (value)
-                          (setf (gethash name cache) (list value))
-                          (funcall continue value)
-                          (throw 'rove-fixture-cache value))))))))))
+         (scope (fixture-scope fx))
+         (results '()))
+    (flet ((run-body (value)
+             (values-list
+              (setf results (multiple-value-list (funcall continue value))))))
+      (ecase scope
+        (:test
+         (funcall (fixture-fn fx) #'run-body))
+        ((:suite :session)
+         (let* ((cache (if (eq scope :suite)
+                           *suite-fixture-cache*
+                           *session-fixture-cache*))
+                (cell (gethash name cache)))
+           (if cell
+               (run-body (car cell))
+               ;; Cache the value; skip post-YIELD teardown (use suite TEARDOWN / DEFHOOK).
+               (catch 'rove-fixture-cache
+                 (funcall (fixture-fn fx)
+                          (lambda (value)
+                            (setf (gethash name cache) (list value))
+                            (run-body value)
+                            (throw 'rove-fixture-cache nil))))))))
+      (values-list results))))
 
 (defun fixture-yield-names ()
   "Function names DEFFIXTURE binds to the yield continuation.
