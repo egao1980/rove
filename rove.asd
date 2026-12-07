@@ -14,5 +14,6 @@
                "rove/tests/parametrize"
                "rove/tests/gaps"
                "rove/tests/nested-operate"
-               "rove/tests/property")
+               "rove/tests/property"
+               "rove/tests/mock")
   :perform (test-op (o c) (symbol-call :rove/tests/main :run-all-tests)))
