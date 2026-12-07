@@ -252,6 +252,32 @@ Opt-in system: depend on `"rove/property"` and use package `rove/property`. Plai
 
 Generators: `gen-integer` `gen-float` `gen-boolean` `gen-character` `gen-string` `gen-list` `gen-alist` `gen-instance` `gen-constant` `gen-element`. Combinators: `gen-map` `gen-bind` `gen-such-that` (`gen-filter`) `gen-one-of` `gen-tuple` `gen-frequency`. Settings: `*property-seed*` `*property-examples*` `*property-deadline*` `*property-max-shrinks*`, or `:seed` `:examples` `:deadline` `:max-shrinks` before the body. `check-property` returns a `property-result` for programmatic use.
 
+### Mocks (rove/mock)
+
+Opt-in system: depend on `"rove/mock"` and use package `rove/mock`. Plain `rove` does not load it.
+
+```common-lisp
+(deftest crawl-uses-fetch
+  (with-mocked-functions ((fetch-url :returns "<html/>" :as m))
+    (crawl "https://example.com")
+    (ok (mock-called-once-with-p m "https://example.com"))))
+
+(deftest square-area-is-stubbed
+  (with-mocked-methods (((area :as m) ((s square)) (declare (ignore s)) 100))
+    (ok (= 100 (area (make-instance 'square))))
+    (ok (= 1 (mock-call-count m)))))
+```
+
+- `with-mocked-functions ((name [replacement] &key as returns wraps create)*)`: `replacement` is a function the mock applies to the arguments; `:returns` is evaluated once and its values returned by every call; `:wraps t` calls the original (a spy); with none of them the mock returns NIL. `:as var` binds the `mock`.
+- `with-mocked-methods ((name-or-(name :as var) {qualifier}* lambda-list . body)*)`: a `defmethod` for the extent of the body. A method with the same qualifiers and specializers is replaced and put back; `call-next-method` works; a generic function that did not exist is removed again.
+- Inspect: `mock-calls` (`mock-call-args` `mock-call-values` `mock-call-returned-p` `mock-call-thread`), `mock-call-count`, `mock-called-p`, `mock-call-args-list`, `mock-last-call-args`, `mock-called-with-p`, `mock-called-once-with-p`, `mock-any-call-p`, `mock-reset`. Arguments compare with `equal`. `make-mock` + `mock-function` give a standalone recording callback.
+- Restore: the original definition or method comes back on any exit (`unwind-protect`), errors and `throw` included. Nested mocks of the same name restore in order.
+- Threads: the swap is global, as with `unittest.mock.patch`. Every thread sees the mock while the form runs, and calls from all threads are recorded (under a lock, with the calling thread). Do not mock the same name from two threads at once: each form puts back what it saw on entry.
+- Compiled-in calls: a caller that inlined the function (`declaim inline`, a compiler macro, SBCL source transforms such as `defstruct` accessors) keeps the original. The mock signals `mock-inline-warning` for such names. Calls through the symbol and code compiled later see the mock. A `#'name` captured before the form keeps the original too, like `from mod import f` with `patch`.
+- Errors: `mock-error` for macros, special operators, `COMMON-LISP` functions and plain functions given to `with-mocked-methods`; `mock-undefined-function` (restart `create-function`, or `:create t`) for an undefined name.
+
+Python `unittest.mock` names: `patch` → `with-mocked-functions` (`return_value` → `:returns`, `side_effect` function → replacement, `wraps` → `:wraps t`, `create=True` → `:create t`), `patch.object` on a class → `with-mocked-methods`, `call_count` → `mock-call-count`, `called` → `mock-called-p`, `call_args` / `call_args_list` → `mock-last-call-args` / `mock-call-args-list`, `assert_called_with` / `assert_called_once_with` / `assert_any_call` → `(ok (mock-called-with-p …))` / `mock-called-once-with-p` / `mock-any-call-p`, `reset_mock` → `mock-reset`. No auto-specced attribute mocks: Lisp mocks are functions.
+
 ### run (package &key style env marks shard shards junit-file)
 
 ```common-lisp

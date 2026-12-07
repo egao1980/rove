@@ -17,4 +17,4 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("rove.asd"
-   "sha256:0b410e5f7e8456d565a836f49f36879716c86bfa9483c9771d15115b702d178f")))
+   "sha256:0abedbbfd33c4edb537b778b3b284038ced34664da6fcfb0159283293c3a000a")))
