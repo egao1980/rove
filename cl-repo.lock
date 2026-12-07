@@ -5,6 +5,9 @@
  (:system "cl-ppcre" :version "2.1.2" :index-digest
   "sha256:87838d0bb421286e3e8797b5068f45750d1ff9c529af2758b5349731ea55ccdb"
   :registry "https://ghcr.io")
+ (:system "closer-mop" :version "1.0.0" :index-digest
+  "sha256:fc3ba31cf31e7453c89c0d435696f3095faf9682db517a733c6bc2365d8612b1"
+  :registry "https://ghcr.io")
  (:system "dissect" :version "1.0.0" :index-digest
   "sha256:ad260c48c9d7e7551f83c25d859ac1ad1c708e24c11ef727ddc675658f1b1d2c"
   :registry "https://ghcr.io")
@@ -14,4 +17,4 @@
 ;;; the project files this lock was resolved from
 (:inputs
  (("rove.asd"
-   "sha256:1f66cd04bca98a3b6cf5c763fbf3b143255bf053f153be2fa678faf24e9c6a93")))
+   "sha256:0abedbbfd33c4edb537b778b3b284038ced34664da6fcfb0159283293c3a000a")))

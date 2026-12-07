@@ -42,4 +42,5 @@
   (assert (rove:run :rove/tests/parametrize))
   (assert (rove:run :rove/tests/gaps))
   (assert (rove:run :rove/tests/nested-operate))
-  (assert (rove:run :rove/tests/property)))
+  (assert (rove:run :rove/tests/property))
+  (assert (rove:run :rove/tests/mock)))
