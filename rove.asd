@@ -1,9 +1,12 @@
 (defsystem "rove"
   :class :package-inferred-system
-  :version "0.13.0"
+  :version "0.13.1"
   :author "Eitaro Fukamachi"
   :license "BSD 3-Clause"
-  :depends-on ("rove/main" "dissect")
+  :depends-on ("rove/main" "dissect"
+               ;; Never loaded ((:or) is false); puts rove/mock's dependency
+               ;; in the OCI package metadata (egao1980/cl-repository#164).
+               (:feature (:or) (:version "closer-mop" "1.0.0")))
   :description "Yet another testing framework intended to be a successor of Prove"
   :in-order-to ((test-op (test-op "rove/tests"))))
 
