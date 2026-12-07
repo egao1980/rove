@@ -67,13 +67,19 @@ again afterwards."))
   ((name :initarg :name :reader mock-error-name)
    (reason :initarg :reason :reader mock-inline-warning-reason))
   (:report (lambda (c s)
-             (format s "Mocking ~S: ~A, so compiled callers may not see the mock"
-                     (mock-error-name c) (mock-inline-warning-reason c))))
+             (format s "Mocking ~S: ~A, so callers may not see the mock. ~
+Calls that see it: a NOTINLINE call, FUNCALL of the symbol held in a ~
+variable, (FUNCALL (FDEFINITION '~S) ...)."
+                     (mock-error-name c) (mock-inline-warning-reason c)
+                     (mock-error-name c))))
   (:documentation "The function may be compiled into its callers
 (declaimed inline, a compiler macro, an SBCL source transform such as a
-DEFSTRUCT accessor). Calls through the name (FUNCALL of the symbol,
-code compiled later) see the mock; already compiled callers keep the
-original."))
+DEFSTRUCT accessor). Such callers keep the original, also code compiled
+while the mock is in place: on SBCL an inline function is still inlined,
+and (FUNCALL 'ACCESSOR X) with a constant symbol compiles to a direct,
+transformed call. Calls that see the mock: one declared NOTINLINE,
+FUNCALL / APPLY of the symbol held in a variable, and (FDEFINITION
+'NAME)."))
 
 ;;; Mock objects
 
@@ -285,8 +291,10 @@ BINDING is (name [replacement] &key as returns wraps create):
 
 The original definition comes back on any exit from BODY. The swap is
 global: other threads see the mock while BODY runs, and their calls are
-recorded. Callers that compiled the function in (inline, compiler macro)
-keep the original; MOCK-INLINE-WARNING reports such names."
+recorded. Callers that compiled the function in (inline, compiler macro,
+SBCL source transform) keep the original, also ones compiled while BODY
+runs; MOCK-INLINE-WARNING reports such names and the calls that do see
+the mock (NOTINLINE, symbol in a variable, FDEFINITION)."
   (if (null bindings)
       `(progn ,@body)
       (%expand-function-binding

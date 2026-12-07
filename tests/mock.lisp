@@ -12,6 +12,8 @@
 (defun inline-answer () 42)
 (defun calls-inline-answer () (inline-answer))
 
+(defstruct mock-row v)
+
 (defun with-compiler-macro (x) x)
 (define-compiler-macro with-compiler-macro (&whole form x)
   (declare (ignore x))
@@ -147,6 +149,28 @@
         (ok (= 42 (calls-inline-answer)))))
     (ok (typep warned 'mock-inline-warning))
     (ok (eq 'inline-answer (mock-error-name warned)))))
+
+;;; What sees the mock of an inlined function or accessor (cl-stack#661).
+#+sbcl
+(deftest inline-cases-that-see-the-mock
+  (handler-bind ((mock-inline-warning #'muffle-warning))
+    (with-mocked-functions ((inline-answer :returns 0) (mock-row-v :returns 1))
+      (let ((row (make-mock-row :v 9))
+            (name 'mock-row-v))
+        ;; Compiled during the mock, inline: still the original.
+        (ok (= 42 (funcall (compile nil '(lambda () (inline-answer))))))
+        (ok (= 0 (funcall (compile nil '(lambda () (declare (notinline inline-answer))
+                                         (inline-answer))))))
+        ;; Accessor: a constant (funcall 'acc x) is a direct call.
+        (ok (= 9 (funcall (compile nil '(lambda (r) (funcall 'mock-row-v r))) row)))
+        (ok (= 1 (funcall name row)) "symbol in a variable")
+        (ok (= 1 (funcall (fdefinition 'mock-row-v) row)) "fdefinition")))))
+
+(deftest inline-warning-names-what-sees-the-mock
+  (let ((text (princ-to-string (make-condition 'mock-inline-warning
+                                               :name 'f :reason "it is declaimed inline"))))
+    (ok (search "NOTINLINE" text))
+    (ok (search "FDEFINITION" text))))
 
 (deftest standalone-mock
   (let* ((m (make-mock :name 'callback :returns :ok))
