@@ -123,6 +123,29 @@
       (ok (search "testsuite" xml))
       (ok (search "ok-case" xml)))))
 
+(deftest junit-xml-characters
+  (let* ((reporter (make-instance 'junit-reporter :stream (make-broadcast-stream)))
+         (label (format nil "a~Cb" (code-char 27)))
+         (failure (make-instance 'rove/core/result:failed-assertion
+                                 :desc label
+                                 :diff (format nil "~C~C~C~C" (code-char 0)
+                                               #\Tab #\Newline #\Return))))
+    (rove/core/stats:record reporter
+                            (make-instance 'rove/core/result:failed-test
+                                           :name label :description "failed"
+                                           :failed (list failure)))
+    (let ((xml (with-output-to-string (s)
+                 (write-junit-report s reporter
+                                     :suite-name (format nil "λ<&>~C'~C~C~C~C"
+                                                         #\" #\Tab #\Newline #\Return
+                                                         (code-char 31))))))
+      (ok (search "λ&lt;&amp;&gt;&quot;&apos;&#x9;&#xA;&#xD;\\u001F" xml))
+      (ok (search "name=\"a\\u001Bb\"" xml))
+      (ok (search "message=\"a\\u001Bb\"" xml))
+      (ok (search (format nil ">a\\u001Bb\\u0000~C~%&#xD;" #\Tab) xml))
+      (ng (find (code-char 27) xml))
+      (ng (find (code-char 0) xml)))))
+
 (deftest shard-indices
   (let ((tests '(a b c d))
         (shard-0 '())
