@@ -1,5 +1,6 @@
 (uiop:define-package #:rove
   (:nicknames #:rove/main)
+  (:import-from #:process-protocol)
   (:use #:cl)
   (:use-reexport #:rove/core/assertion)
   (:use-reexport #:rove/core/test)
@@ -49,16 +50,21 @@
       :spec))
 
 (defmacro with-local-envs (env &body body)
-  (let ((before-env (gensym "BEFORE-ENV"))
-        (k (gensym "K"))
-        (v (gensym "V")))
-    `(let ((,before-env
-             (loop for (,k . ,v) in ,env
-                   collect (cons ,k (or (uiop:getenv ,k) ""))
-                   do (setf (uiop:getenv ,k) ,v))))
-       (unwind-protect (progn ,@body)
-         (loop for (,k . ,v) in ,before-env
-               do (setf (uiop:getenv ,k) ,v))))))
+  "Bind environment entries in order and restore them, including absent names."
+  (let ((saved (gensym "SAVED"))
+        (pair (gensym "PAIR"))
+        (name (gensym "NAME")))
+    `(let ((,saved nil))
+       (unwind-protect
+            (progn
+              (dolist (,pair ,env)
+                (let* ((,name (car ,pair))
+                       (old (process-protocol:environment-variable ,name)))
+                  (setf (process-protocol:environment-variable ,name) (cdr ,pair))
+                  (push (cons ,name old) ,saved)))
+              ,@body)
+         (dolist (,pair ,saved)
+           (setf (process-protocol:environment-variable (car ,pair)) (cdr ,pair)))))))
 
 (defgeneric run-test (test-name &key style)
   (:documentation "Run a single test function."))

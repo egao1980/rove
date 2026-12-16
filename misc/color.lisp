@@ -1,16 +1,15 @@
 (in-package #:cl-user)
 (defpackage #:rove/misc/color
   (:use #:cl)
-  (:import-from #:uiop
-                #:getenv)
+  (:import-from #:process-protocol)
   (:export #:color-text
            #:*enable-colors*))
 (in-package #:rove/misc/color)
 
 (defvar *enable-colors*
   (or (not
-       (or (equal (uiop:getenv "EMACS") "t")
-           (uiop:getenv "INSIDE_EMACS")))
+       (or (equal (process-protocol:environment-variable "EMACS") "t")
+           (process-protocol:environment-variable "INSIDE_EMACS")))
       (let ((enable-color-symbol (intern (string :*rove-enable-colors*) :cl-user)))
         (and (boundp enable-color-symbol)
              (symbol-value enable-color-symbol)))))

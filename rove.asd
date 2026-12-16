@@ -1,9 +1,9 @@
 (defsystem "rove"
   :class :package-inferred-system
-  :version "0.13.5"
+  :version "0.13.6"
   :author "Eitaro Fukamachi"
   :license "BSD 3-Clause"
-  :depends-on ("rove/main" "dissect"
+  :depends-on ((:version "process-protocol" "0.5.0") "rove/main" "dissect"
                ;; Never loaded ((:or) is false); puts rove/mock's dependency
                ;; in the OCI package metadata (egao1980/cl-repository#164).
                ;; Plain name inside: qlot cannot read (:feature X (:version ...))
