@@ -1,6 +1,6 @@
 (defsystem "rove"
   :class :package-inferred-system
-  :version "0.13.4"
+  :version "0.13.5"
   :author "Eitaro Fukamachi"
   :license "BSD 3-Clause"
   :depends-on ("rove/main" "dissect"
@@ -8,7 +8,8 @@
                ;; in the OCI package metadata (egao1980/cl-repository#164).
                ;; Plain name inside: qlot cannot read (:feature X (:version ...))
                ;; and drops every rove dependency (cl-repository#345).
-               (:feature (:or) "closer-mop"))
+               (:feature (:or) "closer-mop")
+               (:feature (:or) "concurrency-protocol"))
   :description "Yet another testing framework intended to be a successor of Prove"
   :in-order-to ((test-op (test-op "rove/tests"))))
 
