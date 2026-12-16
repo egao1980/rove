@@ -2,6 +2,7 @@
 (defpackage #:rove/mock
   (:use #:cl)
   (:import-from #:bordeaux-threads)
+  (:import-from #:concurrency-protocol)
   (:import-from #:closer-mop)
   (:export #:mock
            #:make-mock
@@ -94,7 +95,7 @@ it returns), whether it returned normally, and the calling thread."
 (defclass mock ()
   ((name :initarg :name :initform nil :reader mock-name)
    (behaviour :initarg :behaviour :initform nil :reader mock-behaviour)
-   (lock :initform (bt2:make-lock :name "rove/mock") :reader mock-lock)
+   (lock :initform (stack-concurrency:make-lock :name "rove/mock") :reader mock-lock)
    (calls :initform '() :accessor %mock-calls)
    (count :initform 0 :accessor %mock-count)
    (function :initform nil :accessor %mock-function))
@@ -123,7 +124,7 @@ applies FUNCTION to the arguments, or returns RETURNS, or NIL."
 (defun %record-call (mock args thunk)
   "Record a call to MOCK with ARGS, then return THUNK's values."
   (let ((call (make-mock-call args (bt2:current-thread))))
-    (bt2:with-lock-held ((mock-lock mock))
+    (stack-concurrency:with-lock ((mock-lock mock))
       (push call (%mock-calls mock))
       (incf (%mock-count mock)))
     (let ((values (multiple-value-list (funcall thunk))))
@@ -145,12 +146,12 @@ applies FUNCTION to the arguments, or returns RETURNS, or NIL."
 
 (defun mock-calls (mock)
   "Recorded calls, oldest first (a list of MOCK-CALL)."
-  (bt2:with-lock-held ((mock-lock mock))
+  (stack-concurrency:with-lock ((mock-lock mock))
     (reverse (%mock-calls mock))))
 
 (defun mock-call-count (mock)
   "Number of calls (call_count)."
-  (bt2:with-lock-held ((mock-lock mock))
+  (stack-concurrency:with-lock ((mock-lock mock))
     (%mock-count mock)))
 
 (defun mock-called-p (mock)
@@ -163,31 +164,31 @@ applies FUNCTION to the arguments, or returns RETURNS, or NIL."
 
 (defun mock-last-call-args (mock)
   "Argument list of the latest call, or NIL (call_args)."
-  (bt2:with-lock-held ((mock-lock mock))
+  (stack-concurrency:with-lock ((mock-lock mock))
     (let ((last (first (%mock-calls mock))))
       (and last (mock-call-args last)))))
 
 (defun mock-called-with-p (mock &rest args)
   "True when the latest call had ARGS (EQUAL); assert_called_with."
-  (bt2:with-lock-held ((mock-lock mock))
+  (stack-concurrency:with-lock ((mock-lock mock))
     (let ((last (first (%mock-calls mock))))
       (and last (equal args (mock-call-args last))))))
 
 (defun mock-called-once-with-p (mock &rest args)
   "True when MOCK was called exactly once, with ARGS; assert_called_once_with."
-  (bt2:with-lock-held ((mock-lock mock))
+  (stack-concurrency:with-lock ((mock-lock mock))
     (and (= 1 (%mock-count mock))
          (equal args (mock-call-args (first (%mock-calls mock)))))))
 
 (defun mock-any-call-p (mock &rest args)
   "True when any call had ARGS (EQUAL); assert_any_call."
-  (bt2:with-lock-held ((mock-lock mock))
+  (stack-concurrency:with-lock ((mock-lock mock))
     (and (member args (%mock-calls mock) :key #'mock-call-args :test #'equal)
          t)))
 
 (defun mock-reset (mock)
   "Forget the recorded calls (reset_mock). Returns MOCK."
-  (bt2:with-lock-held ((mock-lock mock))
+  (stack-concurrency:with-lock ((mock-lock mock))
     (setf (%mock-calls mock) '()
           (%mock-count mock) 0))
   mock)
