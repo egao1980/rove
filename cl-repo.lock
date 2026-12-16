@@ -14,10 +14,13 @@
  (:system "dissect" :version "1.0.0" :index-digest
   "sha256:64c43441ed71b129ec7972e9f62279bfdb0c781a1c95441e781be98732ad9c6b"
   :registry "https://ghcr.io")
+ (:system "process-protocol" :version "0.7.1" :index-digest
+  "sha256:581731e0e770c76531c7ffaa62233d804ec4c7ed8fe01683f984ca48d41838d2"
+  :registry "https://ghcr.io")
  (:system "trivial-gray-streams" :version "2.1" :index-digest
   "sha256:3e24b9712a66f2325b95c553d2da0e975a3646751bb061076e1b3248e22a3534"
   :registry "https://ghcr.io"))
 ;;; the project files this lock was resolved from
 (:inputs
  (("rove.asd"
-   "sha256:4ac1aa49e02de8ef25cf8ef6630beefecbc8730a55e896ee774aa81db69d11f9")))
+   "sha256:9d1901837a4a16f6a5a77fc003cfc117a3d0a60cb8de0c402d0fe69cc76747af")))

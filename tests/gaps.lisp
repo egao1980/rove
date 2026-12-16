@@ -1,4 +1,5 @@
 (defpackage #:rove/tests/gaps
+  (:import-from #:process-protocol)
   (:use #:cl #:rove)
   (:import-from #:rove/core/marks
                 #:test-marks
@@ -93,6 +94,23 @@
                     (with-fixture (v suite-resource) (declare (ignore v)) (values)))))
     (ok (equal '(:x) (multiple-value-list
                       (with-fixture (v suite-resource) (declare (ignore v)) :x))))))
+
+(deftest local-env-restores-absence-and-duplicates
+  (let* ((key "ROVE_LOCAL_ENV_RESTORE_TEST")
+         (original (process-protocol:environment-variable key)))
+    (unwind-protect
+         (progn
+           (process-protocol:unset-environment-variable key)
+           (catch 'done
+             (with-local-envs (list (cons key "first") (cons key "second"))
+               (ok (equal "second" (process-protocol:environment-variable key)))
+               (throw 'done t)))
+           (ok (null (process-protocol:environment-variable key)))
+           (setf (process-protocol:environment-variable key) "prior")
+           (with-local-envs (list (cons key "temporary"))
+             (ok (equal "temporary" (process-protocol:environment-variable key))))
+           (ok (equal "prior" (process-protocol:environment-variable key))))
+      (setf (process-protocol:environment-variable key) original))))
 
 (deftest value-diff-text
   (let ((diff (format-value-diff "a" "b")))

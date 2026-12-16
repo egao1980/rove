@@ -1,4 +1,5 @@
 (defpackage #:rove/utils/reporter
+  (:import-from #:process-protocol)
   (:use #:cl
         #:rove/core/stats
         #:rove/core/assertion
@@ -20,12 +21,12 @@
           line column))
 
 (defun print-source-location-as-github-url (stream file line)
-  (when (uiop:getenv "GITHUB_ACTIONS")
+  (when (process-protocol:environment-variable "GITHUB_ACTIONS")
     (format stream "~&at https://github.com/~A/blob/~A/~A#L~A~%"
-            (uiop:getenv "GITHUB_REPOSITORY")
-            (uiop:getenv "GITHUB_REF_NAME")
+            (process-protocol:environment-variable "GITHUB_REPOSITORY")
+            (process-protocol:environment-variable "GITHUB_REF_NAME")
             (enough-namestring file
-                               (uiop:ensure-directory-pathname (uiop:getenv "GITHUB_WORKSPACE")))
+                               (uiop:ensure-directory-pathname (process-protocol:environment-variable "GITHUB_WORKSPACE")))
             line)))
 
 (defun print-source-location (stream assertion &key (type :file))
@@ -98,7 +99,7 @@
                              (with-indent (stream +4)
                                (print-source-location stream f
                                                       :type
-                                                      (if (uiop:getenv "GITHUB_ACTIONS")
+                                                      (if (process-protocol:environment-variable "GITHUB_ACTIONS")
                                                           :github
                                                           :file)))))
                          (fresh-line stream)
@@ -123,14 +124,14 @@
                                (write-char #\Newline stream)
                                (let ((*print-circle* nil))
                                  (ignore-errors
-                                  (loop repeat 15
-                                        for stack in (assertion-stacks f)
-                                        ;; Strings from CAPTURE-STACK; frames from older callers.
-                                        do (princ (color-text :gray (if (stringp stack)
-                                                                        stack
-                                                                        (dissect:present-object stack nil)))
-                                                  stream)
-                                           (fresh-line stream))))))))))))))
+                                   (loop repeat 15
+                                         for stack in (assertion-stacks f)
+                                         ;; Strings from CAPTURE-STACK; frames from older callers.
+                                         do (princ (color-text :gray (if (stringp stack)
+                                                                         stack
+                                                                         (dissect:present-object stack nil)))
+                                                   stream)
+                                            (fresh-line stream))))))))))))))
   (fresh-line stream)
   (unless (= 0 (length pending-tests))
     (princ
