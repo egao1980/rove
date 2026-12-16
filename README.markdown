@@ -291,6 +291,11 @@ Python `unittest.mock` names: `patch` → `with-mocked-functions` (`return_value
 (run :myapp/tests :env '(("APP_ENV" . "test")))
 ```
 
+The JUnit reporter renders characters forbidden by XML 1.0 as visible
+Unicode escapes in names, messages and failure text. For example, an
+ESC character appears as `\u001B`. Tabs and line breaks in attributes
+survive XML parsing.
+
 ### run* (package-pattern &key style env)
 
 Same as `run` except it takes a pattern for test package names.
