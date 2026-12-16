@@ -17,16 +17,36 @@
                 :initform nil
                 :accessor junit-reporter-output-file)))
 
-(defun xml-escape (string)
+(defun xml-escape (string &key attribute)
   (with-output-to-string (out)
-    (loop for c across (princ-to-string string)
+    (loop with text = (princ-to-string string)
+          for i from 0 below (length text)
+          for c = (char text i)
+          for code = (char-code c)
           do (case c
                (#\< (write-string "&lt;" out))
                (#\> (write-string "&gt;" out))
                (#\& (write-string "&amp;" out))
                (#\" (write-string "&quot;" out))
                (#\' (write-string "&apos;" out))
-               (t (write-char c out))))))
+               ;; Prevent XML whitespace and line-ending normalization.
+               (#\Tab (if attribute (write-string "&#x9;" out) (write-char c out)))
+               (#\Newline (if attribute (write-string "&#xA;" out) (write-char c out)))
+               (#\Return (write-string "&#xD;" out))
+               (t
+                (cond
+                  ((or (<= #x20 code #xd7ff) (<= #xe000 code #xfffd)
+                       (<= #x10000 code #x10ffff))
+                   (write-char c out))
+                  ;; On UTF-16 Lisps a pair represents one legal character.
+                  ((and (= char-code-limit #x10000)
+                        (<= #xd800 code #xdbff)
+                        (< (1+ i) (length text))
+                        (<= #xdc00 (char-code (char text (1+ i))) #xdfff))
+                   (write-string text out :start i :end (+ i 2))
+                   (incf i))
+                  ;; XML 1.0 disallows these even in numeric references.
+                  (t (format out "\\u~4,'0X" code))))))))
 
 (defun assertion-seconds (assertion)
   (let ((ms (and (typep assertion 'assertion)
@@ -61,8 +81,8 @@
          (pending (pending-tests test))
          (name (or (test-name test) (test-description test) "unnamed")))
     (format stream "    <testcase classname=\"~A\" name=\"~A\" time=\"~,3F\""
-            (xml-escape classname)
-            (xml-escape name)
+            (xml-escape classname :attribute t)
+            (xml-escape name :attribute t)
             (test-time test))
     (cond
       ((and pending (null failed)
@@ -73,7 +93,8 @@
                (xml-escape (let ((first (find-if (lambda (x) (typep x 'assertion)) failed)))
                              (if first
                                  (assertion-description first)
-                                 "failed")))
+                                 "failed"))
+                           :attribute t)
                (xml-escape (failure-text test))))
       (t
        (format stream "/>~%")))))
@@ -87,7 +108,7 @@
     (format stream "<?xml version=\"1.0\" encoding=\"UTF-8\"?>~%")
     (format stream "<testsuites>~%")
     (format stream "  <testsuite name=\"~A\" tests=\"~D\" failures=\"~D\" skipped=\"~D\" time=\"0\">~%"
-            (xml-escape suite-name)
+            (xml-escape suite-name :attribute t)
             tests
             (length failed)
             (length pending))

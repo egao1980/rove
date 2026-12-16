@@ -146,6 +146,18 @@
       (ng (find (code-char 27) xml))
       (ng (find (code-char 0) xml)))))
 
+(deftest junit-xml-unicode
+  (let* ((reporter (make-instance 'junit-reporter :stream (make-broadcast-stream)))
+         (face (if (= char-code-limit #x10000)
+                   (coerce (list (code-char #xd83d) (code-char #xde00)) 'string)
+                   (string (code-char #x1f600))))
+         (label (format nil "~A~C-~C~C~C" face (code-char #xd800) (code-char #xdfff)
+                        (code-char #xfffe) (code-char #xffff))))
+    (rove/core/stats:record reporter
+                            (make-instance 'passed-test :name label :description "Unicode"))
+    (let ((xml (with-output-to-string (s) (write-junit-report s reporter))))
+      (ok (search (concatenate 'string face "\\uD800-\\uDFFF\\uFFFE\\uFFFF") xml)))))
+
 (deftest shard-indices
   (let ((tests '(a b c d))
         (shard-0 '())
