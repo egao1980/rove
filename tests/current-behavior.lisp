@@ -49,9 +49,17 @@
    (cl-ppcre:regex-replace-all "(?m)^ +at .*\\n" output "")
    ""))
 
+(defun circle-labels (report)
+  "REPORT as this Lisp prints it. The #1= label needs the assertion's form
+and its captured subform to stay EQ in the compiled file. ABCL 1.9 loads
+them from the fasl as separate copies (contrary to CLHS 3.2.4.4)."
+  #+abcl (cl-ppcre:regex-replace-all "#1#" (cl-ppcre:regex-replace-all "#1=" report "") "(1+ X)")
+  #-abcl report)
+
 (defun expected-report (style)
-  (ecase style
-    (:spec "
+  (circle-labels
+   (ecase style
+     (:spec "
 ;; testing 'rove-behavior-bad'
 sample
   ✓ Expect T to be true.
@@ -73,7 +81,7 @@ Summary:
   1 test failed.
     - rove-behavior-bad::sample
 ")
-    (:dot "...
+     (:dot "...
 
 × 1 of 1 test failed
 
@@ -85,7 +93,7 @@ Summary:
      (= #1=(1+ X) 12)
          X = 10
          #1# = 11
-")))
+"))))
 
 (deftest existing-entry-points
   (uiop:with-temporary-file (:pathname marker :prefix "rove-behavior-")

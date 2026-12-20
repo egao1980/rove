@@ -127,7 +127,11 @@
     (deftest reload-failure (ok nil \"failure after reload\"))"
    (lambda (system)
      (multiple-value-bind (passed screen)
-         (capture-run (lambda () (run system :style :quiet)))
+         (capture-run (lambda ()
+                        ;; Quiet shows load output; ABCL's COMPILE-FILE prints
+                        ;; every top-level form unless these are off.
+                        (let ((*compile-verbose* nil) (*compile-print* nil))
+                          (run system :style :quiet))))
        (let* ((lines (output-lines screen))
               (failure (first lines))
               (total (second lines)))
