@@ -28,7 +28,8 @@
 (defmethod describe-shape ((s shape) &key verbose)
   (if verbose "a shape, verbosely" "a shape"))
 
-(defvar *original-greet* #'greet)
+(defparameter *original-greet* #'greet
+  "GREET as this file defined it; DEFPARAMETER so a reload of the file refreshes it.")
 
 ;;; with-mocked-functions
 
