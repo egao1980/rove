@@ -126,13 +126,25 @@ always, unless we are inside an ASDF action and SYSTEM is already loaded."
   (not (and (inside-asdf-action-p)
             (asdf:component-loaded-p system))))
 
+(defun call-without-recursive-operate-warning (thunk)
+  "Call THUNK, muffling ASDF's RECURSIVE-OPERATE warning. RUN inside a
+TEST-OP perform must still load a system that is not loaded yet; that
+nested OPERATE is deliberate, so its deprecation warning is noise."
+  (let ((type (find-symbol "RECURSIVE-OPERATE" :asdf)))
+    (handler-bind ((warning (lambda (condition)
+                              (when (and type (typep condition type))
+                                (muffle-warning condition)))))
+      (funcall thunk))))
+
 (defun load-test-system (system)
   (let ((system-name (asdf:component-name system)))
     (when (and (or (not *update-snapshots*) (quickload-function))
                (system-load-needed-p system))
-      (if *verbose-system-load*
-          (load-system system-name :verbose t :prompt nil)
-          (load-system system-name :silent (not *capture-system-load-output*))))
+      (call-without-recursive-operate-warning
+       (lambda ()
+         (if *verbose-system-load*
+             (load-system system-name :verbose t :prompt nil)
+             (load-system system-name :silent (not *capture-system-load-output*))))))
     (when *update-snapshots*
       (load-system-for-snapshot-update system))))
 
