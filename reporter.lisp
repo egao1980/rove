@@ -135,15 +135,13 @@
     (if class-name
         (make-instance class-name :stream stream)
         (let* ((package-name
-                 (format nil "~A/~A"
-                         '#:rove/reporter
-                         style))
+                 (string-upcase (format nil "~A/~A" '#:rove/reporter style)))
                (package (find-package package-name)))
           (unless package
             (rove/core/suite::load-system (string-downcase package-name) :silent t :prompt nil)
             (setf package (find-package package-name)))
           (make-instance
-           (intern (format nil "~A-~A" style '#:reporter) package)
+           (intern (string-upcase (format nil "~A-~A" style '#:reporter)) package)
            :stream stream)))))
 
 (defgeneric print-message (reporter desc)
@@ -182,7 +180,8 @@
          (inherit-defaults
            (loop for symbol in symbols
                  collect (let ((symbol symbol))
-                           (cons symbol `(funcall ',(lambda () (cdr (assoc symbol defaults)))))))))
+                           ;; A function object evaluates to itself; ECL rejects (FUNCALL '#<function>).
+                           (cons symbol `(funcall ,(lambda () (cdr (assoc symbol defaults)))))))))
     (setf defaults
           (loop for symbol in symbols
                 collect (cons symbol (append *worker-bindings* inherit-defaults

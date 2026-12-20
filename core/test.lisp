@@ -57,21 +57,40 @@
             (get name 'rove-timeout))
         *default-test-timeout*)))
 
+(defun timeout-interruption-p (condition)
+  "True for ABCL's java.lang.InterruptedException: a thread blocked in Java
+(a lock, a semaphore, SLEEP) gets it when WITH-TIMEOUT interrupts it,
+before the timeout condition itself is signalled."
+  #+abcl (and (typep condition 'java:java-exception)
+              (java:jinstance-of-p (java:java-exception-cause condition)
+                                   "java.lang.InterruptedException"))
+  #-abcl (progn condition nil))
+
+(defun record-test-timeout (seconds)
+  (record *stats*
+          (make-instance 'failed-assertion
+                         :form `(timeout ,seconds)
+                         :labels (and *stats*
+                                      (stats-context-labels *stats*))
+                         :desc (format nil "Test exceeded timeout of ~A second~:P"
+                                       seconds)))
+  nil)
+
 (defun call-with-test-timeout (seconds thunk)
   (if seconds
-      (handler-case
-          (#+sbcl sb-ext:with-timeout #-sbcl bt2:with-timeout
-              #+sbcl seconds #-sbcl (seconds)
-            (funcall thunk))
-        (#+sbcl sb-ext:timeout #-sbcl bt2:timeout ()
-          (record *stats*
-                  (make-instance 'failed-assertion
-                                 :form `(timeout ,seconds)
-                                 :labels (and *stats*
-                                              (stats-context-labels *stats*))
-                                 :desc (format nil "Test exceeded timeout of ~A second~:P"
-                                               seconds)))
-          nil))
+      (let ((start (get-internal-real-time)))
+        (block timed
+          (handler-bind ((error (lambda (condition)
+                                  (when (and (timeout-interruption-p condition)
+                                             (<= seconds (/ (- (get-internal-real-time) start)
+                                                            internal-time-units-per-second)))
+                                    (return-from timed (record-test-timeout seconds))))))
+            (handler-case
+                (#+sbcl sb-ext:with-timeout #-sbcl bt2:with-timeout
+                 #+sbcl seconds #-sbcl (seconds)
+                 (funcall thunk))
+              (#+sbcl sb-ext:timeout #-sbcl bt2:timeout ()
+                (record-test-timeout seconds))))))
       (funcall thunk)))
 
 (defvar *running-deftest* nil)

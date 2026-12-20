@@ -127,7 +127,7 @@
                           :negative (not positive)
                           :source-location source-location
                           :diff
-                          (when (and positive operands (null forced-class) (null snapshot)
+                          (when (and positive operands (null forced-class)
                                      (subtypep class 'failed)
                                      (not (eq result *fail*))
                                      (not (failed-operand-p operands)))
@@ -195,7 +195,8 @@
                             desc)))))))))
     (%okng-record form result arguments steps nil nil duration (or diagnostic desc)
                   class-fn t location
-                  (when diagnostic 'literal-snapshot-failure)
+                  (cond (snapshot 'rove/core/result::provisional-assertion)
+                        (diagnostic 'literal-snapshot-failure))
                   snapshot
                   operands)))
 

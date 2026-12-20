@@ -15,3 +15,53 @@ jobs:
       # /var with /private/var paths, on Windows a test file does not
       # compile. Linux only until that is fixed.
       os-json: '["ubuntu-latest"]'
+
+  test-impl:
+    strategy:
+      fail-fast: false
+      matrix:
+        lisp: [ecl, ccl-bin, abcl-bin]
+    uses: egao1980/cl-repository/.github/workflows/test-system-impl.yml@main
+    permissions:
+      contents: read
+      packages: read
+    with:
+      lisp: ${{ matrix.lisp }}
+
+  # Fork-only Windows launcher (bin/rove.cmd): it starts and prints usage.
+  launcher-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      packages: read
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out with LF line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+      - uses: actions/checkout@v5
+      - uses: egao1980/cl-repository/.github/actions/setup-lisp@main
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: install
+      # bin\rove.cmd runs `sbcl`: put Roswell's SBCL on PATH.
+      - name: SBCL on PATH
+        run: |
+          info="$(ros -e '(format t "~a~%~a~%" sb-ext:*runtime-pathname* (namestring (truename sb-ext:*core-pathname*)))' -q | tail -2)"
+          runtime="$(sed -n 1p <<<"${info}" | tr -d '\r')"
+          core="$(sed -n 2p <<<"${info}" | tr -d '\r')"
+          cygpath -w "$(dirname "$(cygpath -u "${runtime}")")" >> "$GITHUB_PATH"
+          echo "SBCL_HOME=$(dirname "$(cygpath -m "${core}")")" >> "$GITHUB_ENV"
+          # rove's dependencies, as installed by cl-repo (docs/fork.md).
+          echo "CL_SOURCE_REGISTRY=(:source-registry (:tree \"$(cygpath -m "$HOME")/.local/share/cl-repository/systems/\") :inherit-configuration)" >> "$GITHUB_ENV"
+      - name: bin\rove.cmd --help
+        uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: run
+          command: cmd /c "bin\rove.cmd" --help

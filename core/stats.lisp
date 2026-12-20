@@ -20,6 +20,7 @@
            #:context-test-count
            #:record
            #:call-with-report-phase
+           #:*system-hook-context*
            #:plan
            #:test-begin
            #:test-finish
@@ -40,6 +41,7 @@
 (in-package #:rove/core/stats)
 
 (defvar *stats* nil)
+(defvar *system-hook-context* nil)
 
 (defclass stats ()
   ((passed :initform (make-array 0 :adjustable t :fill-pointer 0)
@@ -132,7 +134,9 @@
             (*print-length* nil)
             (*print-level* nil)
             (*print-lines* nil))
-        (format nil "~W" value))
+        ;; Not (FORMAT NIL "~W" ...): on CCL 1.14 it loops on a circular list
+        ;; with *PRINT-CIRCLE* and *PRINT-PRETTY*; WRITE-TO-STRING does not.
+        (write-to-string value))
     (error () "<could not be printed>")))
 
 (defun capture-arguments (arguments)
@@ -164,6 +168,9 @@
     (declare (ignore object))))
 
 (defmethod record :before ((stats stats) (assertion assertion))
+  (when (and *system-hook-context*
+             (eq (car *system-hook-context*) (stats-context stats)))
+    (setf (assertion-hook-system assertion) (cdr *system-hook-context*)))
   (when (and (null (assertion-captures assertion))
              (assertion-args assertion)
              (capture-assertion-p (class-of assertion) (stats-context stats)))

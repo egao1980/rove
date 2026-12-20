@@ -1,6 +1,6 @@
 (defsystem "rove"
   :class :package-inferred-system
-  :version "0.14.0"
+  :version "0.15.0"
   :author "Eitaro Fukamachi"
   :license "BSD 3-Clause"
   :depends-on ((:version "process-protocol" "0.5.0") "rove/main"
@@ -41,6 +41,7 @@
                "rove/tests/summary"
                "rove/tests/summary-deftest-names"
                "rove/tests/quiet-reporter"
+               "rove/tests/print-case"
                "rove/tests/quiet-line-start"
                "rove/tests/cli-entry"
                "rove/tests/cli-help"
@@ -72,6 +73,7 @@
                "rove/tests/snapshot"
                "rove/tests/update-snapshots-in-test-op"
                "rove/tests/literal-expectations"
+               "rove/tests/junit-outside"
                "rove/tests/report"
                "rove/tests/parametrize"
                "rove/tests/nested-operate"

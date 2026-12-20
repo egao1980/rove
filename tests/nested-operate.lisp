@@ -67,18 +67,19 @@ names of systems loaded meanwhile."
 
 (deftest run-inside-test-op-skips-load
   (setf *in-perform* nil)
-  (multiple-value-bind (warnings loaded)
-      (call-counting (lambda ()
-                       (with-fresh-session
-                         (asdf:test-system +fixture+))))
-    (ok (getf *in-perform* :inside) "perform runs inside an ASDF action")
-    (ng (getf *in-perform* :load-needed) "loaded system is not loaded again")
-    (ok (getf *in-perform* :passed) "rove:run still runs and passes")
-    (ok (= 0 warnings) "no recursive-operate warning")
-    ;; TEST-OP loads the fixture as a plan step; rove:run must not add an
-    ;; OPERATE of its own.
-    (ng (member +fixture+ loaded :test #'string=)
-        "no nested load-system on the fixture")))
+  (if (null (find-symbol "*ASDF-SESSION*" :asdf)) (skip "ASDF before 3.3 (ECL's 3.1) has no sessions and no recursive-operate warning")
+      (multiple-value-bind (warnings loaded)
+          (call-counting (lambda ()
+                           (with-fresh-session
+                             (asdf:test-system +fixture+))))
+        (ok (getf *in-perform* :inside) "perform runs inside an ASDF action")
+        (ng (getf *in-perform* :load-needed) "loaded system is not loaded again")
+        (ok (getf *in-perform* :passed) "rove:run still runs and passes")
+        (ok (= 0 warnings) "no recursive-operate warning")
+        ;; TEST-OP loads the fixture as a plan step; rove:run must not add an
+        ;; OPERATE of its own.
+        (ng (member +fixture+ loaded :test #'string=)
+            "no nested load-system on the fixture"))))
 
 (deftest run-direct-call-loads
   (with-fresh-session

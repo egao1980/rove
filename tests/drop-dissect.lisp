@@ -31,4 +31,6 @@
                               (run-tests (list (find-symbol name package)) :style :spec))))
                   (inner (frame-position "INNER" output))
                   (outer (frame-position "OUTER" output)))
-             (ok (and inner outer (< inner outer))))))))))
+             (if (member :ecl *features*)
+                 (skip "ECL backtraces do not list compiled frames")
+                 (ok (and inner outer (< inner outer)))))))))))

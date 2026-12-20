@@ -240,8 +240,11 @@ Example: rove my-app/tests::example-test")
          (rove/core/suite/package::*target-test-filter*
            (lambda (name suite)
              (declare (ignore suite))
+             ;; By namestring: ECL's *LOAD-PATHNAME* has version :NEWEST, ASDF's
+             ;; output files have NIL.
              (member (get name 'rove/core/suite/package::test-load-pathname)
-                     files :test #'equal))))
+                     files :test (lambda (a b)
+                                   (and a b (string= (namestring a) (namestring b))))))))
     (run-lisp-suites packages system)))
 
 (defun run-lisp (path system-option)

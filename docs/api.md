@@ -14,6 +14,13 @@ An assertion checks an expectation and records the result.
 ;-> × 0) Expect (= A 0) to be true.
 ```
 
+When a comparison with `equal`, `equalp`, `string=`, `string-equal`, `eql` or
+`=` fails, Rove also prints its first argument as `left:` and its second as
+`right:`. Multi-line strings are printed as a line diff.
+
+Rove shortens long values. To see more of them, bind `*print-length*` and
+`*print-level*`.
+
 ### ng (form &optional description)
 
 ```common-lisp
@@ -135,9 +142,13 @@ See [Test hooks](hooks.md#package-hooks) for setup and cleanup.
 
 ## Running tests
 
-### run (package &key style env marks shard shards junit-file)
+### run (system &key style env marks shard shards junit-file)
 
-Use `run` to select tests and choose a reporter. `:junit-file` and `:style :junit` are fork additions ([fork.md](fork.md#junit-xml)).
+`rove:run` takes an ASDF system designator. A package name works only if
+ASDF can resolve it as a system name, as it can for a package-inferred
+system. If the names differ, pass the ASDF system name to `rove:run`.
+To run tests in a package directly, pass a package designator (a
+package object, symbol, or string) to `rove:run-suite`.
 
 ```common-lisp
 (run :myapp/tests)                              ; Uses the configured or detected reporter.
@@ -146,6 +157,8 @@ Use `run` to select tests and choose a reporter. `:junit-file` and `:style :juni
 (run :myapp/tests :style :quiet)                ; Failure lines and a final total.
 (run :myapp/tests :style :jsonl)                ; JSON Lines for programs.
 (run :myapp/tests :style :none)                 ; Minimal test output with filenames only.
+(run :myapp/tests :style :junit)                ; JUnit XML on standard output.
+(run :myapp/tests :junit-file #p"report.xml")   ; The usual output, plus a JUnit XML file.
 (run :myapp/tests :marks '(not :slow))
 (run :myapp/tests :shard 0 :shards 4)
 (run :myapp/tests :env '(("APP_ENV" . "test")))
@@ -181,6 +194,18 @@ selected tests, including their setup and teardown.
 ```common-lisp
 (run* "myapp/tests/*")
 ```
+
+## JUnit XML
+
+`:junit-file` writes a JUnit XML report in addition to the output of `:style`.
+Each package is a `<testsuite>` and each `deftest` is a `<testcase>`.
+Failed assertions outside a `deftest` share one additional `<testcase>` per
+suite or system. Failed assertions recorded outside any suite or system share
+a `<testcase>` with the classname `rove`.
+
+`:style :junit` prints the XML on standard output, with `diag` messages in
+`<system-out>`. Output that the tests write themselves gets mixed into it, so
+use `:junit-file` when another program reads the report.
 
 ## Timing
 
