@@ -58,6 +58,8 @@ jobs:
           core="$(sed -n 2p <<<"${info}" | tr -d '\r')"
           cygpath -w "$(dirname "$(cygpath -u "${runtime}")")" >> "$GITHUB_PATH"
           echo "SBCL_HOME=$(dirname "$(cygpath -m "${core}")")" >> "$GITHUB_ENV"
+          # rove's dependencies, as installed by cl-repo (docs/fork.md).
+          echo "CL_SOURCE_REGISTRY=(:source-registry (:tree \"$(cygpath -m "$HOME")/.local/share/cl-repository/systems/\") :inherit-configuration)" >> "$GITHUB_ENV"
       - name: bin\rove.cmd --help
         uses: egao1980/cl-repository/.github/actions/ci@main
         with:
