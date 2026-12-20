@@ -73,6 +73,7 @@
                "rove/tests/snapshot"
                "rove/tests/update-snapshots-in-test-op"
                "rove/tests/literal-expectations"
+               "rove/tests/junit-outside"
                "rove/tests/report"
                "rove/tests/parametrize"
                "rove/tests/nested-operate"

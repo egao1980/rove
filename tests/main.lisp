@@ -99,6 +99,7 @@
   (assert (rove:run :rove/tests/installer-fixes))
   (assert (rove:run :rove/tests/snapshot))
   (assert (rove:run :rove/tests/report))
+  (assert (rove:run :rove/tests/junit-outside))
   (assert (rove:run :rove/tests/parametrize))
   (assert (rove:run :rove/tests/nested-operate))
   (assert (rove:run :rove/tests/property))
