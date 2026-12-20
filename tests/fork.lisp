@@ -54,11 +54,16 @@
   (let* ((face (if (= char-code-limit #x10000)
                    (coerce (list (code-char #xd83d) (code-char #xde00)) 'string)
                    (string (code-char #x1f600))))
-         (label (format nil "~A~C-~C~C~C" face (code-char #xd800) (code-char #xdfff)
+         ;; CCL has no characters for lone surrogates: CODE-CHAR gives NIL.
+         (surrogates-p (and (code-char #xd800) (code-char #xdfff) t))
+         (label (format nil "~A~:[~2*~;~C-~C~]~C~C" face surrogates-p
+                        (code-char #xd800) (code-char #xdfff)
                         (code-char #xfffe) (code-char #xffff)))
          (test (make-instance 'rove/core/result:passed-test
                               :name label :description nil)))
-    (ok (search (concatenate 'string face "\\uD800-\\uDFFF\\uFFFE\\uFFFF")
+    (ok (search (concatenate 'string face
+                             (if surrogates-p "\\uD800-\\uDFFF" "")
+                             "\\uFFFE\\uFFFF")
                 (junit-xml (list test))))))
 
 (deftest rove-exports-upstream-hooks

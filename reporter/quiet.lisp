@@ -86,7 +86,10 @@
     (unwind-protect
          (uiop:with-temporary-file (:pathname path :prefix "rove-" :type "log" :keep t)
            (let ((log (open path :direction :output :if-exists :append
-                                 :external-format uiop:*utf-8-external-format*)))
+                                 :external-format uiop:*utf-8-external-format*
+                            ;; Test threads write here too; CCL file streams are
+                            ;; private to the opening thread by default.
+                            #+ccl :sharing #+ccl :lock)))
              (unwind-protect
                   (progn
                     (setf (reporter-output reporter)

@@ -132,7 +132,9 @@
             (*print-length* nil)
             (*print-level* nil)
             (*print-lines* nil))
-        (format nil "~W" value))
+        ;; Not (FORMAT NIL "~W" ...): on CCL 1.14 it loops on a circular list
+        ;; with *PRINT-CIRCLE* and *PRINT-PRETTY*; WRITE-TO-STRING does not.
+        (write-to-string value))
     (error () "<could not be printed>")))
 
 (defun capture-arguments (arguments)
