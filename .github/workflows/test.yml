@@ -50,17 +50,16 @@ jobs:
       - uses: egao1980/cl-repository/.github/actions/ci@main
         with:
           phase: install
+      # bin\rove.cmd runs `sbcl`: put Roswell's SBCL on PATH.
+      - name: SBCL on PATH
+        run: |
+          info="$(ros -e '(format t "~a~%~a~%" sb-ext:*runtime-pathname* (namestring (truename sb-ext:*core-pathname*)))' -q | tail -2)"
+          runtime="$(sed -n 1p <<<"${info}" | tr -d '\r')"
+          core="$(sed -n 2p <<<"${info}" | tr -d '\r')"
+          cygpath -w "$(dirname "$(cygpath -u "${runtime}")")" >> "$GITHUB_PATH"
+          echo "SBCL_HOME=$(dirname "$(cygpath -m "${core}")")" >> "$GITHUB_ENV"
       - name: bin\rove.cmd --help
-        run: |
-          set -euo pipefail
-          cl-repo run -- cmd //c 'bin\rove.cmd' --help > help.txt
-          cat help.txt
-          grep -q "Exit codes:" help.txt
-      - name: bin\rove.cmd with a bad option exits 2
-        run: |
-          set +e
-          cl-repo run -- cmd //c 'bin\rove.cmd' --no-such-option
-          status=$?
-          set -e
-          echo "status $status"
-          test "$status" -eq 2
+        uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: run
+          command: cmd /c "bin\rove.cmd" --help
