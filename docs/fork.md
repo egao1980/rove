@@ -1,0 +1,131 @@
+# egao1980 fork additions
+
+This fork tracks [fukamachi/rove](https://github.com/fukamachi/rove) `master`
+and adds what is below. Everything else, hooks included, is upstream Rove:
+see [Test hooks](hooks.md) and [Lisp API](api.md).
+
+Dependencies on top of upstream: `process-protocol` (environment variables),
+and for the opt-in `rove/mock`, `closer-mop` and `concurrency-protocol`.
+Because of that, the standalone `rove` installer (`scripts/rove-installer.sh`)
+needs those systems on the ASDF registry; use `cl-repo` or `rove:run`.
+
+## Fixtures
+
+The fork's built-in fixtures (`deffixture`, `with-fixture`, `with-fixtures`)
+are gone. Upstream closed them (fukamachi/rove#79) in favour of the hooks:
+`suite-around`, `each-around`, `each-setup`, `each-teardown`, `system-around`,
+`system-setup`, `system-teardown` ([Test hooks](hooks.md)). Named fixtures
+with a value and a teardown move to a separate `rove-fixtures` system built
+on those hooks (pending, egao1980/cl-stack#1000).
+
+## deftest-parametrize (name bindings &body body)
+
+One `deftest` per parameter row.
+
+```common-lisp
+(deftest-parametrize add
+    ((a b expected)
+     (1 2 3)
+     (0 0 0)
+     (-1 1 0))
+  (ok (= (+ a b) expected)))
+;; registers ADD/0, ADD/1, ADD/2
+
+(deftest-parametrize doubles
+    ((n expected) :ids ("two" "four")
+     (1 2)
+     (2 4))
+  (ok (= (* n 2) expected)))
+;; registers DOUBLES/TWO, DOUBLES/FOUR
+
+;; Table from a load-time form:
+(defparameter *cases* '((1 2 3) (4 5 9)))
+(deftest-parametrize add-dyn
+    ((a b expected) :rows *cases*)
+  (ok (= (+ a b) expected)))
+```
+
+`parametrize-test-name` builds the per-row symbol (`NAME/0` or `NAME/ID`).
+
+## Left/right diffs
+
+A failed `ok` on a two-argument `equal` / `equalp` / `string=` /
+`string-equal` / `eql` / `=` also prints the first argument as `left:` and
+the second as `right:`. Multi-line strings print as a line diff
+(`--- left` / `+++ right`, changed lines with 3 lines of context). When the
+diff would need more than `rove/core/diff:*diff-max-cells*` LCS cells, a
+one-line note is printed instead. Values print with `*print-length*` /
+`*print-level*` limited to `rove/core/diff:*diff-print-length*` /
+`*diff-print-level*` unless you bind them yourself.
+
+## JUnit XML
+
+```common-lisp
+(run :myapp/tests :style :junit)                ; JUnit XML on standard output.
+(run :myapp/tests :junit-file #p"report.xml")   ; The usual output, plus a JUnit XML file.
+```
+
+One `<testsuite>` per package, one `<testcase>` per `deftest`; nested
+`testing` blocks fold into their test. Plan mismatches are failures. With
+`:style :junit`, `diag` messages go into `<system-out>` of their test case;
+what test code writes to `*standard-output*` is not captured, so use
+`:junit-file` for a clean file.
+
+Characters XML 1.0 forbids are written as visible escapes in names, messages
+and failure text (an ESC character appears as `\u001B`). Tabs and line breaks
+in attributes survive XML parsing.
+
+## Property tests (rove/property)
+
+Opt-in system: depend on `"rove/property"` and use package `rove/property`.
+
+```common-lisp
+(deftest reverse-twice
+  (for-all ((l (gen-list (gen-integer))))
+    :examples 200
+    (equal l (reverse (reverse l)))))
+
+(defproperty below-1000 ((x (gen-integer)))
+  (< x 1000))   ; fails; shrinks to X = 1000, prints the seed
+```
+
+Generators: `gen-integer` `gen-float` `gen-boolean` `gen-character`
+`gen-string` `gen-list` `gen-alist` `gen-instance` `gen-constant`
+`gen-element`. Combinators: `gen-map` `gen-bind` `gen-such-that`
+(`gen-filter`) `gen-one-of` `gen-tuple` `gen-frequency`. Settings:
+`*property-seed*` `*property-examples*` `*property-deadline*`
+`*property-max-shrinks*`, or `:seed` `:examples` `:deadline` `:max-shrinks`
+before the body. `check-property` returns a `property-result`.
+
+## Mocks (rove/mock)
+
+Opt-in system: depend on `"rove/mock"` and use package `rove/mock`.
+
+```common-lisp
+(deftest crawl-uses-fetch
+  (with-mocked-functions ((fetch-url :returns "<html/>" :as m))
+    (crawl "https://example.com")
+    (ok (mock-called-once-with-p m "https://example.com"))))
+
+(deftest square-area-is-stubbed
+  (with-mocked-methods (((area :as m) ((s square)) (declare (ignore s)) 100))
+    (ok (= 100 (area (make-instance 'square))))
+    (ok (= 1 (mock-call-count m)))))
+```
+
+- `with-mocked-functions ((name [replacement] &key as returns wraps create)*)`: `replacement` is a function the mock applies to the arguments; `:returns` is evaluated once and its values returned by every call; `:wraps t` calls the original (a spy); with none of them the mock returns NIL. `:as var` binds the `mock`.
+- `with-mocked-methods ((name-or-(name :as var) {qualifier}* lambda-list . body)*)`: a `defmethod` for the extent of the body. A method with the same qualifiers and specializers is replaced and put back; `call-next-method` works; a generic function that did not exist is removed again.
+- Inspect: `mock-calls` (`mock-call-args` `mock-call-values` `mock-call-returned-p` `mock-call-thread`), `mock-call-count`, `mock-called-p`, `mock-call-args-list`, `mock-last-call-args`, `mock-called-with-p`, `mock-called-once-with-p`, `mock-any-call-p`, `mock-reset`. Arguments compare with `equal`. `make-mock` + `mock-function` give a standalone recording callback.
+- Restore: the original definition or method comes back on any exit (`unwind-protect`), errors and `throw` included. Nested mocks of the same name restore in order.
+- Threads: the swap is global. Every thread sees the mock while the form runs, and calls from all threads are recorded under a lock, with the calling thread (`concurrency-protocol:current-thread`). Do not mock the same name from two threads at once.
+- Compiled-in calls: a caller that inlined the function (`declaim inline`, a compiler macro, SBCL source transforms such as `defstruct` accessors) keeps the original. So does code compiled while the mock is in place. The mock signals `mock-inline-warning` for such names. Calls declared `notinline`, `funcall` / `apply` of a symbol held in a variable, and `(fdefinition 'name)` see the mock. On SBCL, code compiled in the same file as the `defun` may trust the function's derived return type: keep mocked functions and their callers in different files, or return values of the same type.
+- Errors: `mock-error` for macros, special operators, `COMMON-LISP` functions and plain functions given to `with-mocked-methods`; `mock-undefined-function` (restart `create-function`, or `:create t`) for an undefined name.
+
+## Smaller changes
+
+- `with-local-envs` (and `run :env`) goes through `process-protocol`; a name
+  that was unset before is unset again afterwards.
+- `rove:run` called from an ASDF `test-op` perform does not load the already
+  loaded system again (no nested `OPERATE`, no recursive-operate warning).
+- Rove scans package-inferred systems whose `:depends-on` uses
+  `(:version ...)` or `(:feature ...)` entries.

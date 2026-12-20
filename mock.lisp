@@ -1,7 +1,6 @@
 (in-package #:cl-user)
 (defpackage #:rove/mock
   (:use #:cl)
-  (:import-from #:bordeaux-threads)
   (:import-from #:concurrency-protocol)
   (:import-from #:closer-mop)
   (:export #:mock
@@ -123,7 +122,7 @@ applies FUNCTION to the arguments, or returns RETURNS, or NIL."
 
 (defun %record-call (mock args thunk)
   "Record a call to MOCK with ARGS, then return THUNK's values."
-  (let ((call (make-mock-call args (bt2:current-thread))))
+  (let ((call (make-mock-call args (stack-concurrency:current-thread))))
     (stack-concurrency:with-lock ((mock-lock mock))
       (push call (%mock-calls mock))
       (incf (%mock-count mock)))

@@ -2,7 +2,15 @@
   (:use #:cl)
   (:export #:resolve-file
            #:system-files
-           #:file-package))
+           #:system-hook-components
+           #:source-file-packages
+           #:system-load-force
+           #:*snapshot-compile-outputs*
+           #:load-system-for-snapshot-update
+           #:invalidate-snapshot-compile-outputs
+           #:file-package
+           #:record-file-test-package
+           #:inferred-system-packages))
 (in-package #:rove/core/suite/file)
 
 (defun compile-file-p (pathname)
@@ -101,79 +109,233 @@ translations may be reconfigured during an interactive session."
                      :device device
                      :directory (cons :absolute directories))
                     (uiop:lispize-pathname pathname)))
-              (progn
-                ;; Rate-limit: warn once per session so a misconfigured
-                ;; translation does not flood output with one message per file.
-                (unless *translation-probe-warned*
-                  (setf *translation-probe-warned* t)
-                  (warn "resolve-file: could not map FASL ~A back to its source file. ~
-                         ASDF_OUTPUT_TRANSLATIONS may point to a location that rove's ~
-                         cache-root probe did not detect.  Run with a uniform single-rule ~
-                         output translation or ensure *user-cache* is set."
-                        pathname))
-                (uiop:lispize-pathname pathname))))))))
+              (uiop:lispize-pathname pathname)))))))
 
 
-(defun system-component-p (system-name component-name)
+(defun system-component-p (system-name component-name strict-prefix-p)
   (and (< (length system-name) (length component-name))
+       (or (not strict-prefix-p)
+           (char= #\/ (char component-name (length system-name))))
        (string= system-name
                 component-name
                 :end2 (length system-name))))
 
 (defun component-source-files (component)
   (typecase component
-    (asdf:cl-source-file (list (asdf:component-pathname component)))
+    (asdf:cl-source-file (list component))
     ((or asdf:module
          asdf:system)
      (mapcan #'component-source-files
              (copy-seq (asdf:component-children component))))))
 
-(defun package-inferred-system-component-names (system-designator)
+(defun dependency-spec-name (spec)
+  "The system name in an ASDF dependency SPEC, looking inside (:VERSION name ...)
+and (:FEATURE expr name). NIL for (:REQUIRE ...) and anything else."
+  (loop
+    (typecase spec
+      ((or string symbol) (return (string-downcase spec)))
+      (cons (case (first spec)
+              (:version (setf spec (second spec)))
+              (:feature (setf spec (third spec)))
+              (t (return nil))))
+      (t (return nil)))))
+
+(defun package-inferred-system-component-names (system-designator &optional strict-prefix-p)
   (let ((system (asdf:find-system system-designator)))
     (let ((already-seen (make-hash-table :test 'equal))
-          (deps (mapcar #'string-downcase (asdf:component-sideway-dependencies system)))
+          (deps (remove nil (mapcar #'dependency-spec-name (asdf:component-sideway-dependencies system))))
           (system-name (asdf:component-name system)))
       (let ((system-component-names
               (remove-if-not (lambda (name)
                                (and (not (gethash name already-seen))
-                                    (system-component-p system-name name)))
+                                    (system-component-p system-name name strict-prefix-p)))
                              deps)))
         (dolist (comp system-component-names)
           (setf (gethash comp already-seen) t))
-        (append (mapcan #'package-inferred-system-component-names system-component-names)
+        (append (mapcan (lambda (name)
+                          (package-inferred-system-component-names name strict-prefix-p))
+                        system-component-names)
                 system-component-names)))))
 
-(defun package-inferred-system-files (system)
+(defun package-inferred-system-files (system strict-prefix-p)
   (mapcar (lambda (name)
-            (let ((system (asdf:find-system name)))
-              (asdf:component-pathname
-               (first (asdf:component-children system)))))
-          (package-inferred-system-component-names system)))
+            (first (asdf:component-children (asdf:find-system name))))
+          (package-inferred-system-component-names system strict-prefix-p)))
 
-(defun system-files (system)
+(defun system-load-force (system-designator)
+  (let* ((system (asdf:find-system system-designator))
+         (name (asdf:component-name system)))
+    (if (typep system 'asdf:package-inferred-system)
+        (let ((prefix (concatenate 'string name "/")))
+          (cons name
+                (remove-if-not (lambda (component)
+                                 (uiop:string-prefix-p prefix component))
+                               (package-inferred-system-component-names system))))
+        t)))
+
+(defvar *snapshot-compile-outputs* nil)
+
+(defun remember-snapshot-compile-outputs (system)
+  (let ((operation (asdf:make-operation 'asdf:compile-op)))
+    (dolist (component (component-source-files system))
+      (let ((source (probe-file (asdf:component-pathname component))))
+        (when source
+          (dolist (output (asdf:output-files operation component))
+            (pushnew output (gethash source *snapshot-compile-outputs*) :test #'equal)))))))
+
+(defun call-with-fresh-asdf-cache (thunk &key override-forcing)
+  (let ((session-package (find-package :asdf/session)))
+    (if session-package
+        (uiop:symbol-call session-package :call-with-asdf-session thunk
+                          :override t :override-cache t :override-forcing override-forcing)
+        (uiop:symbol-call :asdf/cache :call-with-asdf-cache thunk :override t))))
+
+(defun load-system-for-snapshot-update (system)
+  (let ((force (system-load-force system)))
+    (call-with-fresh-asdf-cache
+     (lambda ()
+       (asdf:load-system system :force force)
+       (when *snapshot-compile-outputs*
+         (dolist (target (if (eq force t) (list system) force))
+           (remember-snapshot-compile-outputs (asdf:find-system target)))))
+     :override-forcing t)))
+
+(defun invalidate-snapshot-compile-outputs (source)
+  (when *snapshot-compile-outputs*
+    (dolist (output (gethash source *snapshot-compile-outputs*))
+      (when (probe-file output)
+        (delete-file output)))))
+
+(defun system-source-files (system &optional strict-prefix-p)
+  "The CL-SOURCE-FILE components of SYSTEM, or of its subsystems if it is a
+package-inferred system."
   (etypecase system
     (asdf:package-inferred-system
-     (package-inferred-system-files system))
+     (package-inferred-system-files system strict-prefix-p))
     (asdf:system (component-source-files system))))
+
+(defun system-files (system)
+  (mapcar #'asdf:component-pathname (system-source-files system)))
+
+(defun system-hook-components (system)
+  (if (typep system 'asdf:package-inferred-system)
+      (let ((name (asdf:component-name system)))
+        (remove-if-not
+         (lambda (component)
+           (and (typep component 'asdf:cl-source-file)
+                (let ((owner (asdf:component-system component)))
+                  (or (eq owner system)
+                      (system-component-p name (asdf:component-name owner) t)))))
+         (asdf:required-components system :other-systems t)))
+      (component-source-files system)))
+
+(defun matching-source-components (path system)
+  (let ((components (component-source-files system)))
+    (when (typep system 'asdf:package-inferred-system)
+      (setf components (append components (system-source-files system))))
+    (remove-if-not (lambda (component)
+                     (equal path (probe-file (asdf:component-pathname component))))
+                   components)))
+
+(defun unique-source-component (path components)
+  (let ((components (remove-duplicates components)))
+    (when (cdr components)
+      (error "Multiple systems contain ~A: ~{~A~^, ~}."
+             path (mapcar (lambda (component)
+                            (asdf:component-name (asdf:component-system component)))
+                          components)))
+    (first components)))
+
+(defun system-source-component (path system)
+  (unique-source-component path (matching-source-components path system)))
+
+(defun project-source-component (path definition)
+  (unique-source-component
+   path
+   (loop for name in (asdf:registered-systems)
+         for system = (asdf:registered-system name)
+         for source = (asdf:system-source-file system)
+         when (and source (equal definition (probe-file source)))
+           append (matching-source-components path system))))
 
 (defvar *file-package*
   (make-hash-table :test 'equal))
 
+(defstruct file-registration
+  first-suite-package
+  test-packages)
+
+(defun file-registration (file)
+  (let* ((key (uiop:native-namestring file))
+         (entry (gethash key *file-package*)))
+    (etypecase entry
+      ((or null file-registration) entry)
+      (package
+       (setf (gethash key *file-package*)
+             (make-file-registration :first-suite-package entry))))))
+
+(defun ensure-file-registration (file)
+  (or (file-registration file)
+      (setf (gethash (uiop:native-namestring file) *file-package*)
+            (make-file-registration))))
+
 (defun file-package (file &optional (warn t))
-  (let ((package (gethash (uiop:native-namestring file) *file-package*)))
-    (when (and (null package)
-               warn)
+  (let* ((registration (file-registration file))
+         (package (and registration (file-registration-first-suite-package registration))))
+    (when (and (null package) warn)
       (warn "No package found for file '~A'." file))
     package))
 
 (defun (setf file-package) (package file)
-  (setf (gethash (uiop:native-namestring file) *file-package*) package))
+  (setf (file-registration-first-suite-package (ensure-file-registration file)) package))
+
+(defun record-file-test-package (file package)
+  (let* ((registration (ensure-file-registration file))
+         (packages (file-registration-test-packages registration)))
+    (unless (member package packages)
+      (setf (file-registration-test-packages registration)
+            (append packages (list package))))))
+
+(defun file-test-packages (file)
+  (let ((registration (file-registration file)))
+    (when registration
+      (file-registration-test-packages registration))))
+
+(defun source-file-packages (component)
+  (let* ((source (asdf:component-pathname component))
+         (outputs (asdf:output-files (asdf:make-operation 'asdf:compile-op) component))
+         (test-packages
+           (remove-duplicates
+            (mapcan (lambda (file) (copy-list (file-test-packages file)))
+                    (cons source outputs))
+            :from-end t)))
+    (if (cdr test-packages)
+        test-packages
+        (let ((package (or (file-package source nil)
+                           (some (lambda (output)
+                                   (file-package (uiop:lispize-pathname output) nil))
+                                 outputs))))
+          (when package
+            (list package))))))
+
+(defun ordered-packages (package-groups)
+  (remove-duplicates (loop for group in package-groups append group) :from-end t))
 
 (defun system-packages (system)
-  (let ((files (system-files system)))
-    (remove-duplicates
-     (remove nil
-             (mapcar (lambda (file)
-                       (file-package file nil))
-                     files))
-     :from-end t)))
+  (ordered-packages (mapcar #'source-file-packages (system-source-files system))))
+
+(defun inferred-system-packages (system &optional strict-prefix-p)
+  (let* ((dependencies (mapcar #'source-file-packages
+                               (system-source-files system strict-prefix-p)))
+         (own-groups (remove-if-not #'cdr
+                                    (mapcar #'source-file-packages
+                                            (component-source-files system))))
+         (groups (append dependencies own-groups))
+         (packages (ordered-packages groups))
+         (named-package (find-package (string-upcase (asdf:component-name system)))))
+    (cond ((and named-package
+                (notany (lambda (group)
+                          (and (cdr group) (member named-package group)))
+                        groups))
+           (append packages (list named-package)))
+          (t packages))))

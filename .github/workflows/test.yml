@@ -1,0 +1,17 @@
+name: test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  test:
+    uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
+    with:
+      # Upstream's suite is not portable yet: on macOS it compares
+      # /var with /private/var paths, on Windows a test file does not
+      # compile. Linux only until that is fixed.
+      os-json: '["ubuntu-latest"]'

@@ -6,81 +6,105 @@
   (:import-from #:rove/core/assertion
                 #:*debug-on-error*
                 #:*quit-on-failure*
+                #:failed-assertion
                 #:quit-early)
   (:import-from #:rove/core/result
-                #:passed-assertion
-                #:failed-assertion
-                #:assertion-description
-                #:*suppress-assertion-printing*
-                #:capture-stack)
+                #:test-definition
+                #:definition-name
+                #:definition-timeout
+                #:find-test-definition)
+  #+sbcl
+  (:import-from #:rove/core/backtrace #:capture-stack)
+  #-sbcl
   (:import-from #:dissect
                 #:stack)
   (:import-from #:rove/core/marks
-                #:set-test-marks)
+                #:normalize-marks)
+  #-sbcl
   (:import-from #:bordeaux-threads)
   (:export #:deftest
            #:testing
            #:failing
            #:setup
            #:teardown
+           #:suite-around
+           #:each-around
+           #:each-setup
+           #:each-teardown
            #:defhook
            #:*default-test-compilation-time*
-           #:*default-test-timeout*
-           #:test-timeout
-           #:set-test-timeout))
+           #:*default-test-timeout*))
 (in-package #:rove/core/test)
 
 (defvar *default-test-compilation-time* :definition-time)
+
+(deftype timeout-seconds () '(or null (real (0))))
+(declaim (type timeout-seconds *default-test-timeout*))
 (defvar *default-test-timeout* nil
-  "Default per-test timeout in seconds. NIL = no timeout.")
+  "Default per-test timeout in seconds. NIL means no timeout.")
+
+(defun make-test-definition (name marks timeout)
+  (check-type timeout timeout-seconds)
+  (make-instance 'test-definition
+                 :name name
+                 :marks marks
+                 :timeout timeout))
 
 (defun test-timeout (name)
-  (or (get name 'rove-timeout) *default-test-timeout*))
-
-(defun set-test-timeout (name seconds)
-  (setf (get name 'rove-timeout) seconds))
+  (let ((definition (find-test-definition name)))
+    (or (if definition
+            (definition-timeout definition)
+            (get name 'rove-timeout))
+        *default-test-timeout*)))
 
 (defun call-with-test-timeout (seconds thunk)
-  (if (and seconds (numberp seconds) (plusp seconds))
+  (if seconds
       (handler-case
-          (bt2:with-timeout (seconds)
+          (#+sbcl sb-ext:with-timeout #-sbcl bt2:with-timeout
+              #+sbcl seconds #-sbcl (seconds)
             (funcall thunk))
-        (bt2:timeout ()
+        (#+sbcl sb-ext:timeout #-sbcl bt2:timeout ()
           (record *stats*
                   (make-instance 'failed-assertion
                                  :form `(timeout ,seconds)
+                                 :labels (and *stats*
+                                              (stats-context-labels *stats*))
                                  :desc (format nil "Test exceeded timeout of ~A second~:P"
                                                seconds)))
           nil))
       (funcall thunk)))
 
-(defun call-with-testing-with-options (desc name function)
+(defvar *running-deftest* nil)
+
+(defun call-with-testing-with-options (desc name function &optional timeout definition)
+  (when (and definition (deftest-withheld-p))
+    (return-from call-with-testing-with-options nil))
   (test-begin *stats* desc)
   (unwind-protect
-       (with-context (context :name (or name desc) :description desc)
-         (if *debug-on-error*
-             (funcall function)
-             (block nil
-               (handler-bind ((error
-                                (lambda (e)
-                                  (record *stats*
-                                          (make-instance 'failed-assertion
-                                                         :form t
-                                                         :reason e
-                                                         :stacks (capture-stack)
-                                                         :labels (and *stats*
-                                                                      (stats-context-labels *stats*))
-                                                         :desc "Raise an error while testing."))
-                                  (return nil))))
-                 (funcall function)))))
+       (with-context (context :name (or name desc) :description desc
+                              :definition definition :kind (when definition :deftest))
+         (let ((*running-deftest* (or *running-deftest* (not (null definition)))))
+           (if *debug-on-error*
+               (call-with-test-timeout timeout function)
+               (block nil
+                 (handler-bind ((error
+                                  (lambda (e)
+                                    (record *stats*
+                                            (make-instance 'failed-assertion
+                                                           :form t
+                                                           :reason e
+                                                           :stacks #+sbcl (capture-stack)
+                                                                   #-sbcl (dissect:stack)
+                                                           :labels (and *stats*
+                                                                        (stats-context-labels *stats*))
+                                                           :desc "Raise an error while testing."))
+                                    (return nil))))
+                   (call-with-test-timeout timeout function))))))
     (test-finish *stats* desc)
 
     (when (and *quit-on-failure*
                (not (passedp (stats-context *stats*))))
       (error 'quit-early))))
-
-(defmacro with-testing-with-options (desc (&key name) &body body)
-  `(call-with-testing-with-options ,desc ,name (lambda () ,@body)))
 
 (defmacro deftest (name-and-options &body body)
   (destructuring-bind (name &key (compile-at *default-test-compilation-time*)
@@ -90,57 +114,37 @@
           name-and-options
           (list name-and-options))
     (check-type compile-at (member :run-time :definition-time))
-    (let ((test-name (let ((*print-case* :downcase))
-                       (princ-to-string name))))
-      `(progn
-         ,@(when marks
-             `((set-test-marks ',name ',marks)))
-         ,@(when timeout
-             `((set-test-timeout ',name ,timeout)))
+    (when (and (consp marks) (eq (first marks) 'quote))
+      (error "DEFTEST :marks must not be quoted."))
+    (let ((description (let ((*print-case* :downcase))
+                         (princ-to-string name)))
+          (definition (gensym "DEFINITION")))
+      `(let ((,definition (make-test-definition ',name ',(normalize-marks marks) ,timeout)))
          (set-test ',name
-                   ,(if (eq compile-at :run-time)
-                        `(lambda ()
-                           (call-with-test-timeout (test-timeout ',name)
-                             (lambda ()
-                               (funcall (compile nil '(lambda ()
-                                                        (with-testing-with-options ,test-name (:name ',name)
-                                                          ,@body)))))))
-                        `(lambda ()
-                           (call-with-test-timeout (test-timeout ',name)
-                             (lambda ()
-                               (with-testing-with-options ,test-name (:name ',name) ,@body))))))))))
+                   (lambda ()
+                     (call-with-testing-with-options
+                      ,description (definition-name ,definition)
+                      ,(if (eq compile-at :run-time)
+                           `(compile nil '(lambda () ,@body))
+                           `(lambda () ,@body))
+                      (test-timeout ',name)
+                      ,definition))
+                   ,definition)))))
 
 (defmacro testing (desc &body body)
-  `(with-testing-with-options ,desc () ,@body))
+  `(call-with-testing-with-options ,desc nil (lambda () ,@body)))
 
 (defmacro failing (desc &body body)
   "Execute BODY expecting all assertions to fail. If any assertion passes,
    the failing block itself is marked as failed."
-  (let ((context (gensym "CONTEXT"))
-        (unexpected-passes (gensym "UNEXPECTED-PASSES")))
+  (let ((context (gensym "CONTEXT")))
     `(progn
        (test-begin *stats* ,desc)
        (unwind-protect
-            (with-context (,context :name ,desc :description ,desc)
+            (with-context (,context :name ,desc :description ,desc
+                                    :expect-failure t)
               ,@body
-              ;; Collect unexpected passes
-              (let ((,unexpected-passes (coerce (stats-passed-tests ,context) 'list)))
-                ;; Clear the context stats - we'll handle reporting differently
-                (setf (slot-value ,context 'rove/core/stats::passed)
-                      (make-array 0 :adjustable t :fill-pointer 0))
-                (setf (slot-value ,context 'rove/core/stats::failed)
-                      (make-array 0 :adjustable t :fill-pointer 0))
-                ;; Change unexpected passes to failures and record them
-                (let ((*suppress-assertion-printing* t))
-                  (dolist (assertion ,unexpected-passes)
-                    ;; Change class from passed-assertion to failed-assertion
-                    (change-class assertion 'failed-assertion)
-                    ;; Update description
-                    (setf (slot-value assertion 'rove/core/result::desc)
-                          (format nil "Expected to fail: ~A"
-                                  (assertion-description assertion)))
-                    ;; Record in parent context as a failure
-                    (record *stats* assertion)))))
+              (rove/core/stats::finish-failing ,context))
          (test-finish *stats* ,desc)))))
 
 (defmacro setup (&body body)
@@ -152,6 +156,30 @@
 (defmacro teardown (&body body)
   `(progn
      (setf (suite-teardown (package-suite *package*))
+           (lambda () ,@body))
+     (values)))
+
+(defmacro suite-around ((run) &body body)
+  `(progn
+     (setf (suite-around-function (package-suite *package*))
+           (lambda (,run) ,@body))
+     (values)))
+
+(defmacro each-around ((run) &body body)
+  `(progn
+     (setf (suite-each-around-function (package-suite *package*))
+           (lambda (,run) ,@body))
+     (values)))
+
+(defmacro each-setup (&body body)
+  `(progn
+     (setf (suite-each-setup (package-suite *package*))
+           (lambda () ,@body))
+     (values)))
+
+(defmacro each-teardown (&body body)
+  `(progn
+     (setf (suite-each-teardown (package-suite *package*))
            (lambda () ,@body))
      (values)))
 

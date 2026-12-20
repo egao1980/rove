@@ -37,10 +37,71 @@
     (rove:failing "Empty block"
       nil)))
 
+(defun system-packages-finds-a-package-recorded-under-its-fasl ()
+  ;; What RESOLVE-FILE records when it cannot map a fasl back to its source
+  ;; file: the fasl's own pathname with the source type.
+  (let* ((component (first (asdf:component-children
+                            (asdf:find-system "rove/tests/marks"))))
+         (fasl (first (asdf:output-files (asdf:make-operation 'asdf:compile-op)
+                                         component)))
+         (package (find-package :rove/tests/marks))
+         (rove/core/suite/file::*file-package* (make-hash-table :test 'equal)))
+    (setf (rove/core/suite/file:file-package (uiop:lispize-pathname fasl))
+          package)
+    (assert (equal (list package)
+                   (rove/core/suite/file::system-packages
+                    (asdf:find-system "rove/tests"))))))
+
 (defun run-all-tests ()
   (testing-returns-the-body-result)
+  (system-packages-finds-a-package-recorded-under-its-fasl)
+  (assert (rove:run :rove/tests/current-behavior))
+  (assert (rove:run :rove/tests/run-test-hooks))
+  (assert (rove:run :rove/tests/suite-around))
+  (assert (rove:run :rove/tests/system-hooks))
+  (assert (rove:run :rove/tests/cheaper-ok))
+  (assert (rove:run :rove/tests/drop-cl-ppcre))
+  (assert (rove:run :rove/tests/drop-dissect))
+  #+sbcl
+  (assert (rove:run :rove/tests/drop-bordeaux-threads))
+  (assert (rove:run :rove/tests/stream-write-string))
+  (assert (rove:run :rove/tests/model))
+  (assert (rove:run :rove/tests/marks))
+  (assert (rove:run :rove/tests/no-suite-warning))
+  (assert (rove:run :rove/tests/two-packages-in-file))
+  (assert (rove:run :rove/tests/summary))
+  (assert (rove:run :rove/tests/summary-deftest-names))
+  (assert (rove:run :rove/tests/quiet-reporter))
+  (assert (rove:run :rove/tests/quiet-line-start))
+  (assert (rove:run :rove/tests/cli-entry))
+  (assert (rove:run :rove/tests/cli-help))
+  (assert (rove:run :rove/tests/cli-json))
+  (assert (rove:run :rove/tests/cli-select))
+  (assert (rove:run :rove/tests/cli-target))
+  (assert (rove:run :rove/tests/cli-target-lisp))
+  (assert (rove:run :rove/tests/cli-target-multiple))
+  (assert (rove:run :rove/tests/cli-bare-system-target))
+  (assert (rove:run :rove/tests/cli-rerun))
+  (assert (rove:run :rove/tests/cli-bail))
+  (assert (rove:run :rove/tests/cli-randomize))
+  (assert (rove:run :rove/tests/run-logic-in-core))
+  (assert (rove:run :rove/tests/github-annotations))
+  (assert (rove:run :rove/tests/agent-default-reporter))
+  (when (find-package "QL")             ; Fork: rove.ros needs Quicklisp.
+    (assert (rove:run :rove/tests/rove-ros-exit-codes)))
+  ;; Fork: not run. Both install Rove as a standalone archive and run it
+  ;; with SBCL alone; the fork's rove needs process-protocol, which the
+  ;; archive does not carry (docs/fork.md).
+  #+(or)
+  (assert (rove:run :rove/tests/rove-command))
+  #+(or)
+  (assert (rove:run :rove/tests/installer-fixes))
+  (assert (rove:run :rove/tests/snapshot))
+  (assert (rove:run :rove/tests/report))
   (assert (rove:run :rove/tests/parametrize))
-  (assert (rove:run :rove/tests/gaps))
   (assert (rove:run :rove/tests/nested-operate))
   (assert (rove:run :rove/tests/property))
-  (assert (rove:run :rove/tests/mock)))
+  (assert (rove:run :rove/tests/mock))
+  (assert (rove:run :rove/tests/fork))
+  #+sbcl
+  (assert (rove:run :rove/tests/update-snapshots-in-test-op)))
