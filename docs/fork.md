@@ -47,33 +47,13 @@ One `deftest` per parameter row.
 
 `parametrize-test-name` builds the per-row symbol (`NAME/0` or `NAME/ID`).
 
-## Left/right diffs
+## Left/right diffs and JUnit XML
 
-A failed `ok` on a two-argument `equal` / `equalp` / `string=` /
-`string-equal` / `eql` / `=` also prints the first argument as `left:` and
-the second as `right:`. Multi-line strings print as a line diff
-(`--- left` / `+++ right`, changed lines with 3 lines of context). When the
-diff would need more than `rove/core/diff:*diff-max-cells*` LCS cells, a
-one-line note is printed instead. Values print with `*print-length*` /
-`*print-level*` limited to `rove/core/diff:*diff-print-length*` /
-`*diff-print-level*` unless you bind them yourself.
-
-## JUnit XML
-
-```common-lisp
-(run :myapp/tests :style :junit)                ; JUnit XML on standard output.
-(run :myapp/tests :junit-file #p"report.xml")   ; The usual output, plus a JUnit XML file.
-```
-
-One `<testsuite>` per package, one `<testcase>` per `deftest`; nested
-`testing` blocks fold into their test. Plan mismatches are failures. With
-`:style :junit`, `diag` messages go into `<system-out>` of their test case;
-what test code writes to `*standard-output*` is not captured, so use
-`:junit-file` for a clean file.
-
-Characters XML 1.0 forbids are written as visible escapes in names, messages
-and failure text (an ESC character appears as `\u001B`). Tabs and line breaks
-in attributes survive XML parsing.
+Both are upstream now (fukamachi/rove#78): see [Lisp API](api.md). The fork
+differs in one place: characters XML 1.0 forbids are written as visible
+escapes in JUnit names, messages and failure text (an ESC character appears
+as `\u001B`; upstream drops them), and tabs and line breaks in attributes
+survive XML parsing.
 
 ## Property tests (rove/property)
 
@@ -118,7 +98,7 @@ Opt-in system: depend on `"rove/mock"` and use package `rove/mock`.
 - Inspect: `mock-calls` (`mock-call-args` `mock-call-values` `mock-call-returned-p` `mock-call-thread`), `mock-call-count`, `mock-called-p`, `mock-call-args-list`, `mock-last-call-args`, `mock-called-with-p`, `mock-called-once-with-p`, `mock-any-call-p`, `mock-reset`. Arguments compare with `equal`. `make-mock` + `mock-function` give a standalone recording callback.
 - Restore: the original definition or method comes back on any exit (`unwind-protect`), errors and `throw` included. Nested mocks of the same name restore in order.
 - Threads: the swap is global. Every thread sees the mock while the form runs, and calls from all threads are recorded under a lock, with the calling thread (`concurrency-protocol:current-thread`). Do not mock the same name from two threads at once.
-- Compiled-in calls: a caller that inlined the function (`declaim inline`, a compiler macro, SBCL source transforms such as `defstruct` accessors) keeps the original. So does code compiled while the mock is in place. The mock signals `mock-inline-warning` for such names. Calls declared `notinline`, `funcall` / `apply` of a symbol held in a variable, and `(fdefinition 'name)` see the mock. On SBCL, code compiled in the same file as the `defun` may trust the function's derived return type: keep mocked functions and their callers in different files, or return values of the same type.
+- Compiled-in calls: a caller that inlined the function (`declaim inline`, a compiler macro, SBCL source transforms such as `defstruct` accessors) keeps the original. So does code compiled while the mock is in place. The mock signals `mock-inline-warning` for such names. Calls declared `notinline`, `funcall` / `apply` of a symbol held in a variable, and `(fdefinition 'name)` see the mock. On SBCL, code compiled in the same file as the `defun` may trust the function's derived return type: keep mocked functions and their callers in different files, or return values of the same type. On ECL, a call to a function defined in the same file is a direct call: declare the function `notinline` to mock it there.
 - Errors: `mock-error` for macros, special operators, `COMMON-LISP` functions and plain functions given to `with-mocked-methods`; `mock-undefined-function` (restart `create-function`, or `:create t`) for an undefined name.
 
 ## Smaller changes
@@ -129,3 +109,20 @@ Opt-in system: depend on `"rove/mock"` and use package `rove/mock`.
   loaded system again (no nested `OPERATE`, no recursive-operate warning).
 - Rove scans package-inferred systems whose `:depends-on` uses
   `(:version ...)` or `(:feature ...)` entries.
+- Windows launcher `bin/rove.cmd` (fork-only): the same CLI as `bin/rove`,
+  through `scripts/run.lisp`. Needs `sbcl` on `PATH` and rove's dependencies
+  on the ASDF registry (`cl-repo run -- bin\rove.cmd ...`).
+
+## Lisps
+
+CI runs the suite on SBCL, ECL, CCL and ABCL (Linux). Fork fixes for them:
+
+- ECL: worker thread bindings no longer `eval` `(funcall '#<function>)`,
+  which ECL rejects; CLI file targets match by namestring (ECL's
+  `*load-pathname*` has version `:newest`).
+- CCL: the run log is opened `:sharing :lock`, so test threads can write to
+  it under `:style :jsonl`; captured values print with `write-to-string`
+  (CCL's `format ~W` loops on a circular list).
+- Source locations (`file:line`, GitHub annotation `file=`) stay SBCL-only.
+  Tests that need them, compiled backtrace frames (ECL) or ASDF sessions
+  (ECL's ASDF 3.1) are skipped or adjusted there.

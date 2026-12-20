@@ -15,3 +15,52 @@ jobs:
       # /var with /private/var paths, on Windows a test file does not
       # compile. Linux only until that is fixed.
       os-json: '["ubuntu-latest"]'
+
+  test-impl:
+    strategy:
+      fail-fast: false
+      matrix:
+        lisp: [ecl, ccl-bin, abcl-bin]
+    uses: egao1980/cl-repository/.github/workflows/test-system-impl.yml@main
+    permissions:
+      contents: read
+      packages: read
+    with:
+      lisp: ${{ matrix.lisp }}
+
+  # Fork-only Windows launcher (bin/rove.cmd): it starts and prints usage.
+  launcher-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      packages: read
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out with LF line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+      - uses: actions/checkout@v5
+      - uses: egao1980/cl-repository/.github/actions/setup-lisp@main
+      - uses: egao1980/cl-repository/.github/actions/ci@main
+        with:
+          phase: install
+      - name: bin\rove.cmd --help
+        run: |
+          set -euo pipefail
+          cl-repo run -- cmd //c 'bin\rove.cmd' --help > help.txt
+          cat help.txt
+          grep -q "Exit codes:" help.txt
+      - name: bin\rove.cmd with a bad option exits 2
+        run: |
+          set +e
+          cl-repo run -- cmd //c 'bin\rove.cmd' --no-such-option
+          status=$?
+          set -e
+          echo "status $status"
+          test "$status" -eq 2
