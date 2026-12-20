@@ -4,6 +4,9 @@
 
 ;;; Functions and methods the tests replace.
 
+;; ECL calls functions of the same file directly unless they are NOTINLINE.
+(declaim (notinline greet add2 calls-greet))
+
 (defun greet (name) (format nil "hello ~A" name))
 (defun add2 (a b) (+ a b))
 (defun calls-greet (name) (greet name))

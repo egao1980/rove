@@ -281,7 +281,10 @@
          (multiple-value-bind (status records) (json-cli (if by-file (namestring definition) name))
            (ok (= 2 status))
            (ok (equal (record-types records) '("load-error" "total")))
-           (ok (equal (field (first records) "file") (namestring source)))
+           ;; Truenames: on macOS some Lisps report /private/var for /var.
+           (ok (let ((file (field (first records) "file")))
+                 (and file (probe-file file)
+                      (equal (truename file) (truename source)))))
            (ok (eq :false (field (second records) "ok")))))))))
 
 (deftest json-run-level-plan

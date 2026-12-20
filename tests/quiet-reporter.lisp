@@ -180,7 +180,8 @@
            (ok (search "1 of 7 tests failed" spec))
            (ok (search "1 test skipped" spec))
            (ok (= 2 (length lines)))
-           (ok (eql 0 (search "ERROR setup " (first lines))))
+           ;; Source locations are SBCL-only: elsewhere "ERROR setup: ...".
+           (ok (eql 0 (search #+sbcl "ERROR setup " #-sbcl "ERROR setup: " (first lines))))
            (ok (and total (eql 0 (search "TOTAL 7 tests: 5 passed, 1 failed, 1 skipped (" total)))
                total)))))))
 

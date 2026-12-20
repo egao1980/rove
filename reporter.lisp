@@ -180,7 +180,8 @@
          (inherit-defaults
            (loop for symbol in symbols
                  collect (let ((symbol symbol))
-                           (cons symbol `(funcall ',(lambda () (cdr (assoc symbol defaults)))))))))
+                           ;; A function object evaluates to itself; ECL rejects (FUNCALL '#<function>).
+                           (cons symbol `(funcall ,(lambda () (cdr (assoc symbol defaults)))))))))
     (setf defaults
           (loop for symbol in symbols
                 collect (cons symbol (append *worker-bindings* inherit-defaults

@@ -38,11 +38,13 @@
            (let ((title (format nil "~A%3A%3Afails" name))
                  (file (format nil "~A%2Cfailure.lisp" name)))
              (ok (= 2 (length lines)))
-             (ok (find (format nil "::error file=~A,line=5,title=~A::percent%25%0D%0Acolon: comma,"
-                               file title)
+             ;; Source locations (file=, line=) are SBCL-only.
+             (ok (find (format nil "::error ~@[file=~A,line=5,~]title=~A::percent%25%0D%0Acolon: comma,"
+                               (and (member :sbcl *features*) file) title)
                        lines :test #'equal))
              (ok (some (lambda (line)
-                         (uiop:string-prefix-p (format nil "::error file=~A,line=6,title=~A::" file title)
+                         (uiop:string-prefix-p (format nil "::error ~@[file=~A,line=6,~]title=~A::"
+                                                       (and (member :sbcl *features*) file) title)
                                                line))
                        lines))))
           (t (ok (null lines))))))

@@ -26,7 +26,7 @@
            (fasl (compile-file-pathname file))
            (rove/core/suite/package::*package-suites* (make-hash-table))
            (rove/core/suite/file::*file-package* (make-hash-table :test 'equal))
-           (asdf-fasl nil))
+           (asdf-fasls nil))
       (unwind-protect
            (progn
              (write-fixture file package body)
@@ -34,13 +34,13 @@
                (format stream "(asdf:defsystem ~S :depends-on (\"rove\") :components~%  ((:file ~S)))"
                        system name))
              (asdf:load-asd definition)
-             (setf asdf-fasl (asdf:output-file 'asdf:compile-op (asdf:find-component system name)))
+             ;; OUTPUT-FILES: ECL writes a .fas and a .o.
+             (setf asdf-fasls (asdf:output-files 'asdf:compile-op (asdf:find-component system name)))
              (funcall function file package system fasl))
         (asdf:clear-system system)
         (uiop:delete-file-if-exists definition)
         (uiop:delete-file-if-exists fasl)
-        (when asdf-fasl
-          (uiop:delete-file-if-exists asdf-fasl))
+        (mapc #'uiop:delete-file-if-exists asdf-fasls)
         (when (find-package package)
           (delete-package package))))))
 
