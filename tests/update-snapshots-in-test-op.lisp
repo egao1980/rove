@@ -153,14 +153,17 @@
       (check-test-op-update nil))
     (rove:testing "An existing FASL for a package-inferred subsystem"
       (check-test-op-update t))
-    (rove:testing "Roswell main reports success"
-      (call-with-test-op-fixture
-       *snapshot-checks*
-       (lambda (system definition source fasl)
-         (declare (ignore fasl))
-         (check-test-op system nil)
-         (rove:ok (run-roswell-main definition))
-         (check-rewritten-literals source))))
+    ;; Fork: roswell/rove.ros calls QL:QUICKLOAD; skip without Quicklisp.
+    (if (find-package "QL")
+        (rove:testing "Roswell main reports success"
+          (call-with-test-op-fixture
+           *snapshot-checks*
+           (lambda (system definition source fasl)
+             (declare (ignore fasl))
+             (check-test-op system nil)
+             (rove:ok (run-roswell-main definition))
+             (check-rewritten-literals source))))
+        (rove:skip "Roswell main reports success: rove.ros needs Quicklisp"))
     (rove:testing "A reader conditional leaves the assertion failed and the file unchanged"
       (call-with-test-op-fixture
        "(deftest checks (ok (matches (progn #-nil \"actual\") \"old\")))"

@@ -87,7 +87,8 @@
   (assert (rove:run :rove/tests/run-logic-in-core))
   (assert (rove:run :rove/tests/github-annotations))
   (assert (rove:run :rove/tests/agent-default-reporter))
-  (assert (rove:run :rove/tests/rove-ros-exit-codes))
+  (when (find-package "QL")             ; Fork: rove.ros needs Quicklisp.
+    (assert (rove:run :rove/tests/rove-ros-exit-codes)))
   ;; Fork: not run. Both install Rove as a standalone archive and run it
   ;; with SBCL alone; the fork's rove needs process-protocol, which the
   ;; archive does not carry (docs/fork.md).
