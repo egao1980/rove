@@ -4,41 +4,68 @@
   (:import-from #:rove/core/suite/file
                 #:resolve-file
                 #:file-package
+                #:record-file-test-package
                 #:system-packages)
   (:import-from #:rove/core/stats
                 #:*stats*
                 #:stats-context
+                #:call-with-report-phase
                 #:stats-results
                 #:with-context
+                #:deftest-withheld-p
                 #:suite-begin
                 #:suite-finish
                 #:passedp
                 #:initialize
                 #:summarize
                 #:toplevel-stats-p)
+  (:import-from #:rove/core/snapshot
+                #:finish-snapshots)
   (:import-from #:rove/core/assertion
                 #:quit-early)
+  (:import-from #:rove/core/result
+                #:set-test-definition)
   (:import-from #:rove/core/marks
                 #:*mark-expr*
                 #:test-selected-by-marks-p)
-  (:import-from #:rove/core/fixture
-                #:clear-fixture-caches)
   (:export #:all-suites
            #:*shard*
            #:*shard-count*
+           #:*mark-match-found-p*
            #:find-suite
            #:system-suites
+           #:load-test-file-packages
            #:get-test
            #:set-test
            #:remove-test
            #:suite-name
+           #:suite-package
            #:suite-setup
            #:suite-teardown
+           #:suite-around-function
+           #:suite-each-around-function
+           #:suite-each-setup
+           #:suite-each-teardown
            #:suite-before-hooks
            #:suite-after-hooks
            #:suite-tests
+           #:selected-suite-tests
+           #:check-shard
+           #:test-shard
            #:package-suite
            #:run-suite-tests
+           #:run-selected-suite-tests
+           #:call-with-around-hook
+           #:call-with-teardown
+           #:*teardown-error-stream-redirect*
+           #:teardown-error-stream
+           #:find-test-suite
+           #:call-with-suite-hooks
+           #:call-with-suite-test-hooks
+           #:*shuffle-state*
+           #:make-shuffle-state
+           #:shuffle-state-seed
+           #:shuffle-for-run
            #:*before-test-hooks*
            #:*after-test-hooks*))
 (in-package #:rove/core/suite/package)
@@ -48,6 +75,8 @@
 
 (defvar *package-suites*
   (make-hash-table :test 'eq))
+
+(defvar *loaded-test-packages* nil)
 
 (defvar *before-test-hooks* nil
   "A list of functions of no arguments, each called before every test in every
@@ -60,8 +89,38 @@ suite, in addition to per-suite DEFHOOK :after hooks. Each runs in the per-test
 UNWIND-PROTECT cleanup, so they execute even when the test errors. Intended for
 global per-test cleanup, e.g. quiescing background threads between tests.")
 
+(defvar *test-filter* nil)
+
+(defvar *target-test-filter* nil)
+
+(defvar *collect-test-suites* nil)
+
 (defvar *shard* nil)
 (defvar *shard-count* nil)
+(defvar *mark-match-found-p* nil)
+
+(defstruct (shuffle-state (:constructor make-shuffle-state (seed &aux (word seed))))
+  seed
+  word)
+
+(defvar *shuffle-state* nil)
+
+(defun splitmix64 (state)
+  (let* ((word (setf (shuffle-state-word state)
+                     (ldb (byte 64 0) (+ (shuffle-state-word state) #x9E3779B97F4A7C15))))
+         (mixed (ldb (byte 64 0) (* (logxor word (ash word -30)) #xBF58476D1CE4E5B9)))
+         (mixed (ldb (byte 64 0) (* (logxor mixed (ash mixed -27)) #x94D049BB133111EB))))
+    (logxor mixed (ash mixed -31))))
+
+(defun shuffle-for-run (items)
+  "Shuffle a list using the current run seed, when one is bound."
+  (if (and *shuffle-state* (cdr items))
+      (let ((items (coerce items 'vector)))
+        (loop for index downfrom (1- (length items)) above 0
+              for other = (mod (splitmix64 *shuffle-state*) (1+ index))
+              do (rotatef (aref items index) (aref items other)))
+        (coerce items 'list))
+      items))
 
 (defun all-suites ()
   (loop for suite being the hash-value of *package-suites*
@@ -76,7 +135,7 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
   ((name :type string
          :initarg :name
          :initform (error ":name is required")
-         :accessor suite-name)
+         :reader suite-name)
    (package :type package
             :initarg :package
             :initform (error ":package is required")
@@ -89,6 +148,18 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
              :initarg :teardown
              :initform nil
              :accessor suite-teardown)
+   (around :type (or function null)
+           :initform nil
+           :accessor suite-around-function)
+   (each-around :type (or function null)
+                :initform nil
+                :accessor suite-each-around-function)
+   (each-setup :type (or function null)
+               :initform nil
+               :accessor suite-each-setup)
+   (each-teardown :type (or function null)
+                  :initform nil
+                  :accessor suite-each-teardown)
    (before-hooks :type list
                  :initarg :before-hooks
                  :initform '()
@@ -102,8 +173,8 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
 (defun suite-tests (suite)
   (reverse (remove-if #'null (slot-value suite '%tests) :key #'get-test)))
 
-(defun (setf suite-tests) (value suite)
-  (setf (slot-value suite '%tests) value))
+(defun find-test-suite (name)
+  (find-if (lambda (suite) (member name (slot-value suite '%tests))) (all-suites)))
 
 (defun make-new-suite (package)
   (let ((pathname (resolve-file (or *load-pathname* *compile-file-pathname*))))
@@ -135,15 +206,29 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
   (check-type name symbol)
   (get name 'test))
 
-(defun set-test (name test-fn)
+(defun load-test-file-packages (path)
+  (let ((file (truename path))
+        (*loaded-test-packages* (make-hash-table :test 'equal)))
+    (load file)
+    (nreverse (gethash file *loaded-test-packages*))))
+
+(defun set-test (name test-fn &optional definition)
   (check-type name symbol)
   (pushnew name (slot-value (package-suite *package*) '%tests)
            :test 'eq)
   (setf (get name 'test) test-fn)
+  (setf (get name 'test-load-pathname) *load-pathname*)
+  (set-test-definition definition name)
+  (when *load-pathname*
+    (record-file-test-package *load-pathname* *package*))
+  (when (and *loaded-test-packages* *load-truename*)
+    (pushnew *package* (gethash *load-truename* *loaded-test-packages*)))
   name)
 
 (defun remove-test (name)
   (remprop name 'test)
+  (remprop name 'test-load-pathname)
+  (set-test-definition nil name)
   (values))
 
 (defun run-hook (hook)
@@ -152,49 +237,175 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
     (declare (ignore name))
     (funcall fn)))
 
+(defun check-shard (shard shards)
+  (when (or shard shards)
+    (unless (and (integerp shard) (integerp shards) (<= 0 shard) (< shard shards))
+      (error "Invalid shard: :shard ~S :shards ~S (expected integers with 0 <= shard < shards)"
+             shard shards))))
+
+(defun test-shard (name shards)
+  "FNV-1a of the qualified test name modulo SHARDS, so the split doesn't depend on suite or definition order."
+  (let ((hash 2166136261))
+    (flet ((mix (string)
+             (loop for char across string
+                   do (setf hash (logand (* (logxor hash (char-code char)) 16777619)
+                                         #xFFFFFFFF)))))
+      (let ((package (symbol-package name)))
+        (when package
+          (mix (package-name package))))
+      (mix "::")
+      (mix (symbol-name name)))
+    (mod hash shards)))
+
+(defun test-in-shard-p (name shard shards)
+  (= (test-shard name shards) shard))
+
 (defun selected-suite-tests (suite)
   (let ((tests (suite-tests suite)))
+    (when *target-test-filter*
+      (setf tests (remove-if-not (lambda (name) (funcall *target-test-filter* name suite)) tests)))
     (when *mark-expr*
-      (setf tests (remove-if-not #'test-selected-by-marks-p tests)))
-    (when (and *shard-count* (integerp *shard-count*) (> *shard-count* 1))
-      (let ((shard (or *shard* 0)))
-        (setf tests
-              (loop for test in tests
-                    for i from 0
-                    when (= (mod i *shard-count*) shard)
-                      collect test))))
-    tests))
+      (setf tests (remove-if-not #'test-selected-by-marks-p tests))
+      (when tests
+        (setf *mark-match-found-p* t)))
+    (when *shard-count*
+      (check-shard *shard* *shard-count*)
+      (setf tests (remove-if-not (lambda (test)
+                                   (test-in-shard-p test *shard* *shard-count*))
+                                 tests)))
+    (if *test-filter*
+        (remove-if-not (lambda (name) (funcall *test-filter* name suite)) tests)
+        tests)))
 
-(defgeneric run-suite-tests (suite)
-  (:method (suite)
-    (run-suite-tests (package-suite suite))))
+(defun around-call-error (scope name form reason)
+  (error "~(~A~) in ~(~A~) ~A ~A." form scope name reason))
 
-(defmethod run-suite-tests ((suite suite))
-  (let* ((suite-name (suite-name suite))
-         (*package* (suite-package suite)))
+(defvar *note-around-entry-error* nil)
+
+(defun call-with-around-hook (scope name form around function)
+  (unless around
+    (return-from call-with-around-hook (funcall function)))
+  (let ((state :pending)
+        (results nil))
+    (flet ((run ()
+             (unless (eq state :pending)
+               (setf state :repeated)
+               (around-call-error scope name form "called run more than once"))
+             (setf state :running)
+             (setf results (multiple-value-list (funcall function)))
+             (when (eq state :running)
+               (setf state :finished))
+             (values-list results)))
+      (handler-bind ((error (lambda (condition)
+                              (when (and *note-around-entry-error* (eq state :pending))
+                                (funcall *note-around-entry-error* condition)))))
+        (funcall around #'run)))
+    (ecase state
+      (:pending (around-call-error scope name form "returned without calling run"))
+      (:running (around-call-error scope name form "returned before run finished"))
+      (:repeated (around-call-error scope name form "called run more than once"))
+      (:finished (values-list results)))))
+
+(defvar *teardown-error-stream-redirect* nil)
+
+(defun teardown-error-stream (stream)
+  (if (eq stream (car *teardown-error-stream-redirect*))
+      (cdr *teardown-error-stream-redirect*)
+      stream))
+
+(defun report-teardown-error (condition)
+  (handler-case
+      (format (teardown-error-stream *error-output*) "~&Teardown error: ~A~%"
+              (handler-case (princ-to-string condition)
+                (error () (type-of condition))))
+    (error () nil)))
+
+(defun call-with-teardown (function teardown)
+  (let ((completed nil))
+    (unwind-protect
+         (multiple-value-prog1 (funcall function)
+           (setf completed t))
+      (if completed
+          (funcall teardown)
+          (handler-case (funcall teardown)
+            (error (condition) (report-teardown-error condition)))))))
+
+(defun call-with-suite-hooks (suite function &key (run-around-p t))
+  (let ((*package* (suite-package suite))
+        (name (suite-name suite)))
+    (call-with-around-hook
+     :package (package-name *package*) :suite-around (and run-around-p (suite-around-function suite))
+     (lambda ()
+       (call-with-teardown
+        (lambda ()
+          (when (suite-setup suite)
+            (call-with-report-phase *stats* :setup name nil (suite-setup suite)))
+          (funcall function))
+        (lambda ()
+          (when (suite-teardown suite)
+            (call-with-report-phase *stats* :teardown name nil (suite-teardown suite)))))))))
+
+(defun call-with-suite-test-hooks (suite function)
+  (let ((*test-filter* nil)
+        (*target-test-filter* nil))
+    (call-with-around-hook
+     :package (package-name (suite-package suite)) :each-around (suite-each-around-function suite)
+     (lambda ()
+       (call-with-teardown
+        (lambda ()
+          (mapc #'funcall (reverse *before-test-hooks*))
+          (mapc #'run-hook (reverse (suite-before-hooks suite)))
+          (call-with-teardown
+           (lambda ()
+             (when (suite-each-setup suite)
+               (funcall (suite-each-setup suite)))
+             (funcall function))
+           (lambda ()
+             (when (suite-each-teardown suite)
+               (funcall (suite-each-teardown suite))))))
+        (lambda ()
+          (mapc #'run-hook (reverse (suite-after-hooks suite)))
+          (mapc #'funcall (reverse *after-test-hooks*))))))))
+
+(defgeneric run-suite-tests (suite &key system-hooks)
+  (:method (suite &key (system-hooks t))
+    (run-suite-tests (package-suite suite) :system-hooks system-hooks)))
+
+(defmethod run-suite-tests ((suite suite) &key system-hooks)
+  (declare (ignore system-hooks))
+  (when *collect-test-suites*
+    (funcall *collect-test-suites* nil suite)
+    (return-from run-suite-tests (values t nil)))
+  (let ((*package* (suite-package suite)))
+    (run-selected-suite-tests suite (selected-suite-tests suite))))
+
+(defun run-selected-suite-tests (suite tests &optional wrap)
+  (let ((suite-name (suite-name suite))
+        (*package* (suite-package suite))
+        (tests (shuffle-for-run tests)))
     (when (toplevel-stats-p *stats*)
       (initialize *stats*))
-    (suite-begin *stats* suite-name)
-    (clear-fixture-caches :suite t)
-    (handler-case
-        (with-context (context :name suite-name)
-          (unwind-protect
-              (progn
-                (when (suite-setup suite)
-                  (funcall (suite-setup suite)))
-                (dolist (test (selected-suite-tests suite))
-                  (unwind-protect
-                      (progn
-                        (mapc #'funcall (reverse *before-test-hooks*))
-                        (mapc #'run-hook (reverse (suite-before-hooks suite)))
-                        (funcall (get-test test)))
-                    (mapc #'run-hook (reverse (suite-after-hooks suite)))
-                    (mapc #'funcall (reverse *after-test-hooks*)))))
-            (when (suite-teardown suite)
-              (funcall (suite-teardown suite)))))
-      (quit-early ()))
-    (suite-finish *stats* suite-name)
+    (unless (or (and tests (deftest-withheld-p))
+                (and (null tests) (or *target-test-filter* *mark-expr* *shard-count* *test-filter*)))
+      (suite-begin *stats* suite-name)
+      (handler-case
+          (with-context (context :name suite-name :kind :suite)
+            (flet ((run-suite ()
+                     (call-with-suite-hooks
+                      suite
+                      (lambda ()
+                        (dolist (test tests)
+                          (when (deftest-withheld-p)
+                            (return))
+                          (call-with-suite-test-hooks suite (lambda () (funcall (get-test test))))))
+                      :run-around-p (not (null tests)))))
+              (if wrap
+                  (funcall wrap #'run-suite)
+                  (run-suite))))
+        (quit-early ()))
+      (suite-finish *stats* suite-name))
     (when (toplevel-stats-p *stats*)
+      (finish-snapshots *stats*)
       (summarize *stats*))
     (values (passedp *stats*)
             (stats-results *stats*))))

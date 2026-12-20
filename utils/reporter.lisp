@@ -6,8 +6,18 @@
         #:rove/core/result
         #:rove/misc/stream
         #:rove/misc/color)
-  (:export #:format-failure-tests))
+  (:import-from #:rove/core/snapshot
+                #:snapshot-failure-p)
+  #-sbcl
+  (:import-from #:dissect #:present-object)
+  (:export #:format-failure-tests
+           #:package-qualified-name))
 (in-package #:rove/utils/reporter)
+
+(defun package-qualified-name (name)
+  (let ((package (symbol-package name)))
+    (when package
+      (format nil "~(~A::~A~)" (package-name package) (symbol-name name)))))
 
 (defun enough-namestring* (path &optional (defaults *default-pathname-defaults*))
   (let ((enough-path (enough-namestring path defaults)))
@@ -26,7 +36,8 @@
             (process-protocol:environment-variable "GITHUB_REPOSITORY")
             (process-protocol:environment-variable "GITHUB_REF_NAME")
             (enough-namestring file
-                               (uiop:ensure-directory-pathname (process-protocol:environment-variable "GITHUB_WORKSPACE")))
+                               (uiop:ensure-directory-pathname
+                                (process-protocol:environment-variable "GITHUB_WORKSPACE")))
             line)))
 
 (defun print-source-location (stream assertion &key (type :file))
@@ -37,6 +48,13 @@
         (ecase type
           (:file (print-source-location-as-file-path stream file line col))
           (:github (print-source-location-as-github-url stream file line)))))))
+
+(defun print-failure-description (stream assertion)
+  (let ((description (color-text :white (assertion-description assertion))))
+    (if (snapshot-failure-p assertion)
+        (with-indent (stream (- (stream-indent-level stream)))
+          (princ description stream))
+        (princ description stream))))
 
 (defun format-failure-tests (stream passed-tests failed-tests pending-tests)
   (fresh-line stream)
@@ -69,7 +87,7 @@
                       (loop for test in failed-tests
                             append (assertions test)))))
               (let ((*print-circle* t)
-                    (*print-assertion* t))
+                    (*print-assertion* :captures))
                 (loop for i from 0
                       for f in failed-tests
                       do (fresh-line stream)
@@ -92,14 +110,12 @@
                          (when (assertion-labels f)
                            (with-indent (stream (+ (length (write-to-string i)) 2))
                              (fresh-line stream)
-                             (princ
-                              (color-text :white
-                                          (assertion-description f))
-                              stream)
+                             (print-failure-description stream f)
                              (with-indent (stream +4)
                                (print-source-location stream f
                                                       :type
-                                                      (if (process-protocol:environment-variable "GITHUB_ACTIONS")
+                                                      (if (and (process-protocol:environment-variable "GITHUB_ACTIONS")
+                                                               (plusp (length (or (process-protocol:environment-variable "GITHUB_WORKSPACE") ""))))
                                                           :github
                                                           :file)))))
                          (fresh-line stream)
@@ -124,14 +140,12 @@
                                (write-char #\Newline stream)
                                (let ((*print-circle* nil))
                                  (ignore-errors
-                                   (loop repeat 15
-                                         for stack in (assertion-stacks f)
-                                         ;; Strings from CAPTURE-STACK; frames from older callers.
-                                         do (princ (color-text :gray (if (stringp stack)
-                                                                         stack
-                                                                         (dissect:present-object stack nil)))
-                                                   stream)
-                                            (fresh-line stream))))))))))))))
+                                  (loop repeat 15
+                                        for stack in (assertion-stacks f)
+                                        for text = #+sbcl stack
+                                                   #-sbcl (present-object stack nil)
+                                        do (princ (color-text :gray text) stream)
+                                           (fresh-line stream))))))))))))))
   (fresh-line stream)
   (unless (= 0 (length pending-tests))
     (princ

@@ -1,0 +1,3 @@
+cl-repo.lock
+.cl-repository/
+*.fasl
