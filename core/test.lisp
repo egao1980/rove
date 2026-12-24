@@ -127,8 +127,8 @@ before the timeout condition itself is signalled."
 
 (defmacro deftest (name-and-options &body body)
   (destructuring-bind (name &key (compile-at *default-test-compilation-time*)
-                                 marks
-                                 timeout)
+                              marks
+                              timeout)
       (if (consp name-and-options)
           name-and-options
           (list name-and-options))
@@ -148,7 +148,9 @@ before the timeout condition itself is signalled."
                            `(lambda () ,@body))
                       (test-timeout ',name)
                       ,definition))
-                   ,definition)))))
+                   ,definition
+                   ;; The source file, even when a copy of the fasl is loaded.
+                   ',*compile-file-pathname*)))))
 
 (defmacro testing (desc &body body)
   `(call-with-testing-with-options ,desc nil (lambda () ,@body)))

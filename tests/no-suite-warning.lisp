@@ -108,6 +108,56 @@
                  warnings))
        (ng (no-test-warnings warnings))))))
 
+;; Callers (a test-op, a CI runner) can turn "0 tests ran" into a failure.
+(deftest no-tests-found-is-exported
+  (ok (eq :external (nth-value 1 (find-symbol "NO-TESTS-FOUND" :rove))))
+  (ok (eq :external (nth-value 1 (find-symbol "NO-TESTS-FOUND-SYSTEM-NAME" :rove))))
+  (ok (subtypep (find-symbol "NO-TESTS-FOUND" :rove) 'warning)))
+
+;; A loader may LOAD a copy of the fasl (cl-repository does on ABCL), so
+;; *LOAD-PATHNAME* names neither the source nor the cached fasl.
+(deftest fasl-loaded-from-a-copy
+  (uiop:with-temporary-file (:pathname marker :prefix "rove-fasl-copy-")
+    (let* ((root (truename
+                  (ensure-directories-exist
+                   (merge-pathnames (format nil "~A/" (pathname-name marker))
+                                    (uiop:pathname-directory-pathname marker)))))
+           (copies (ensure-directories-exist (merge-pathnames "copies/" root)))
+           (name "rove-fasl-copy")
+           (registry asdf:*central-registry*)
+           (rove/core/suite/file::*file-package* (make-hash-table :test 'equal))
+           (rove/core/suite/package::*package-suites* (make-hash-table :test 'eq))
+           (*fixture-runs* 0))
+      (unwind-protect
+           (progn
+             (write-fixture root "rove-fasl-copy.asd"
+                            "(defclass rove-fasl-copy-file (asdf:cl-source-file) ())
+                             (defmethod asdf:perform ((o asdf:load-op) (c rove-fasl-copy-file))
+                               (let ((copy (merge-pathnames \"elsewhere.fasl\" ~S)))
+                                 (uiop:copy-file (first (asdf:input-files o c)) copy)
+                                 (load copy)))
+                             (asdf:defsystem ~S :depends-on (\"rove\")
+                               :components ((:rove-fasl-copy-file \"checks\")))"
+                            (namestring copies) name)
+             (write-fixture-package root "checks.lisp" name
+                                    "(rove:setup nil)
+                                     (rove:deftest copied-test
+                                       (incf rove/tests/no-suite-warning::*fixture-runs*)
+                                       (rove:ok t))")
+             (push root asdf:*central-registry*)
+             (asdf:load-system name)
+             (multiple-value-bind (passed warnings)
+                 (warnings-during (lambda () (run-fixture name)))
+               (ok passed)
+               (ok (= 1 *fixture-runs*))
+               (ng (no-test-warnings warnings))))
+        (setf asdf:*central-registry* registry)
+        (asdf:clear-system name)
+        (let ((package (find-package (string-upcase name))))
+          (when package
+            (delete-package package)))
+        (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore)))))
+
 (deftest setup-without-tests
   (call-with-fixtures
    (lambda (classic empty inferred leaf output)

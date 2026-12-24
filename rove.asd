@@ -1,6 +1,6 @@
 (defsystem "rove"
   :class :package-inferred-system
-  :version "0.15.0"
+  :version "0.15.1"
   :author "Eitaro Fukamachi"
   :license "BSD 3-Clause"
   :depends-on ((:version "process-protocol" "0.5.0") "rove/main"

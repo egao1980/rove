@@ -242,9 +242,12 @@ Example: rove my-app/tests::example-test")
              (declare (ignore suite))
              ;; By namestring: ECL's *LOAD-PATHNAME* has version :NEWEST, ASDF's
              ;; output files have NIL.
-             (member (get name 'rove/core/suite/package::test-load-pathname)
-                     files :test (lambda (a b)
-                                   (and a b (string= (namestring a) (namestring b))))))))
+             (flet ((in-files-p (file)
+                      (member file files :test (lambda (a b)
+                                                 (and a b (string= (namestring a) (namestring b)))))))
+               ;; The source file too: a loader may LOAD a copy of the fasl.
+               (or (in-files-p (get name 'rove/core/suite/package::test-load-pathname))
+                   (in-files-p (get name 'rove/core/suite/package::test-source-file)))))))
     (run-lisp-suites packages system)))
 
 (defun run-lisp (path system-option)

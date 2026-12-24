@@ -78,6 +78,11 @@
 
 (defvar *loaded-test-packages* nil)
 
+(defvar *defining-source-file* nil
+  "The source file of the DEFTEST being defined, as the compiler saw it, or NIL.
+A loader may LOAD a copy of the fasl (cl-repository does on ABCL), so
+*LOAD-PATHNAME* alone cannot name the file.")
+
 (defvar *before-test-hooks* nil
   "A list of functions of no arguments, each called before every test in every
 suite, in addition to per-suite DEFHOOK :before hooks. Intended for global
@@ -177,7 +182,8 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
   (find-if (lambda (suite) (member name (slot-value suite '%tests))) (all-suites)))
 
 (defun make-new-suite (package)
-  (let ((pathname (resolve-file (or *load-pathname* *compile-file-pathname*))))
+  (let ((pathname (or *defining-source-file*
+                      (resolve-file (or *load-pathname* *compile-file-pathname*)))))
     (when (and pathname
                (not (file-package pathname nil)))
       (setf (file-package pathname) package)))
@@ -212,13 +218,22 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
     (load file)
     (nreverse (gethash file *loaded-test-packages*))))
 
-(defun set-test (name test-fn &optional definition)
+(defun set-test (name test-fn &optional definition source)
+  "SOURCE is the DEFTEST's source file at compile time, or NIL."
   (check-type name symbol)
-  (pushnew name (slot-value (package-suite *package*) '%tests)
-           :test 'eq)
+  (let ((*defining-source-file* source))
+    (pushnew name (slot-value (package-suite *package*) '%tests)
+             :test 'eq))
   (setf (get name 'test) test-fn)
-  (setf (get name 'test-load-pathname) *load-pathname*)
+  (setf (get name 'test-load-pathname) *load-pathname*
+        (get name 'test-source-file) source)
   (set-test-definition definition name)
+  (when source
+    (record-file-test-package source *package*)
+    ;; A SETUP or hook form may have made the suite while a copied fasl
+    ;; loaded: the source file still names this package.
+    (unless (file-package source nil)
+      (setf (file-package source) *package*)))
   (when *load-pathname*
     (record-file-test-package *load-pathname* *package*))
   (when (and *loaded-test-packages* *load-truename*)
@@ -228,6 +243,7 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
 (defun remove-test (name)
   (remprop name 'test)
   (remprop name 'test-load-pathname)
+  (remprop name 'test-source-file)
   (set-test-definition nil name)
   (values))
 
