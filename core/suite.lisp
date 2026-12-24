@@ -53,7 +53,9 @@
            #:*before-test-hooks*
            #:*after-test-hooks*
            #:get-test
-           #:remove-test))
+           #:remove-test
+           #:no-tests-found
+           #:no-tests-found-system-name))
 (in-package #:rove/core/suite)
 
 (defvar *last-suite-report* nil)

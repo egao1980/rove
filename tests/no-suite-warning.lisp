@@ -108,6 +108,12 @@
                  warnings))
        (ng (no-test-warnings warnings))))))
 
+;; Callers (a test-op, a CI runner) can turn "0 tests ran" into a failure.
+(deftest no-tests-found-is-exported
+  (ok (eq :external (nth-value 1 (find-symbol "NO-TESTS-FOUND" :rove))))
+  (ok (eq :external (nth-value 1 (find-symbol "NO-TESTS-FOUND-SYSTEM-NAME" :rove))))
+  (ok (subtypep (find-symbol "NO-TESTS-FOUND" :rove) 'warning)))
+
 ;; A loader may LOAD a copy of the fasl (cl-repository does on ABCL), so
 ;; *LOAD-PATHNAME* names neither the source nor the cached fasl.
 (deftest fasl-loaded-from-a-copy
