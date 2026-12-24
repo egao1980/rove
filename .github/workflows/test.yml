@@ -58,11 +58,10 @@ jobs:
           core="$(sed -n 2p <<<"${info}" | tr -d '\r')"
           cygpath -w "$(dirname "$(cygpath -u "${runtime}")")" >> "$GITHUB_PATH"
           echo "SBCL_HOME=$(dirname "$(cygpath -m "${core}")")" >> "$GITHUB_ENV"
-          find "$HOME" "$GITHUB_WORKSPACE" "$(cygpath -u "${LOCALAPPDATA:-$HOME}")" "$(cygpath -u "${APPDATA:-$HOME}")" -maxdepth 12 -name "process-protocol*" 2>/dev/null | grep -v client-bin | head -10 || true
-          cat cl-repo.lock 2>/dev/null | head -40 || true
-          # rove's dependencies, as installed by cl-repo (docs/fork.md): the whole
-          # store, since newer clients keep systems under targets/<target>/systems/.
-          echo "CL_SOURCE_REGISTRY=(:source-registry (:tree \"$(cygpath -m "$HOME")/.local/share/cl-repository/\") :inherit-configuration)" >> "$GITHUB_ENV"
+          # rove's dependencies, as installed by cl-repo (docs/fork.md): the store,
+          # plus the client's own tree, which cl-repo reuses for the systems it
+          # bundles (CL_REPO_CLIENT_TREE=accept; process-protocol since 0.34.27).
+          echo "CL_SOURCE_REGISTRY=(:source-registry (:tree \"$(cygpath -m "$HOME")/.local/share/cl-repository/\") (:tree \"$(cygpath -m "${CL_REPOSITORY_DEST}")/\") :inherit-configuration)" >> "$GITHUB_ENV"
       - name: bin\rove.cmd --help
         uses: egao1980/cl-repository/.github/actions/ci@main
         with:
