@@ -134,7 +134,8 @@
                                :components ((:rove-fasl-copy-file \"checks\")))"
                             (namestring copies) name)
              (write-fixture-package root "checks.lisp" name
-                                    "(rove:deftest copied-test
+                                    "(rove:setup nil)
+                                     (rove:deftest copied-test
                                        (incf rove/tests/no-suite-warning::*fixture-runs*)
                                        (rove:ok t))")
              (push root asdf:*central-registry*)

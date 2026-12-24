@@ -228,7 +228,11 @@ global per-test cleanup, e.g. quiescing background threads between tests.")
   (setf (get name 'test-load-pathname) *load-pathname*)
   (set-test-definition definition name)
   (when source
-    (record-file-test-package source *package*))
+    (record-file-test-package source *package*)
+    ;; A SETUP or hook form may have made the suite while a copied fasl
+    ;; loaded: the source file still names this package.
+    (unless (file-package source nil)
+      (setf (file-package source) *package*)))
   (when *load-pathname*
     (record-file-test-package *load-pathname* *package*))
   (when (and *loaded-test-packages* *load-truename*)
