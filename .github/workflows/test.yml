@@ -58,7 +58,7 @@ jobs:
           core="$(sed -n 2p <<<"${info}" | tr -d '\r')"
           cygpath -w "$(dirname "$(cygpath -u "${runtime}")")" >> "$GITHUB_PATH"
           echo "SBCL_HOME=$(dirname "$(cygpath -m "${core}")")" >> "$GITHUB_ENV"
-          find "$HOME/.local/share/cl-repository" -name process-protocol.asd | head -3
+          find "$HOME" "$(cygpath -u "${LOCALAPPDATA:-$HOME}")" -maxdepth 8 -name process-protocol.asd 2>/dev/null | head -5 || true
           # rove's dependencies, as installed by cl-repo (docs/fork.md): the whole
           # store, since newer clients keep systems under targets/<target>/systems/.
           echo "CL_SOURCE_REGISTRY=(:source-registry (:tree \"$(cygpath -m "$HOME")/.local/share/cl-repository/\") :inherit-configuration)" >> "$GITHUB_ENV"
