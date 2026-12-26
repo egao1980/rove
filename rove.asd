@@ -1,6 +1,6 @@
 (defsystem "rove"
   :class :package-inferred-system
-  :version "0.16.2"
+  :version "0.16.3"
   :author "Eitaro Fukamachi"
   :license "BSD 3-Clause"
   :depends-on ("rove/main"
@@ -56,6 +56,8 @@
                "rove/tests/cli-randomize"
                "rove/tests/run-logic-in-core"
                "rove/tests/github-annotations"
+               #+sbcl
+               "rove/tests/backtrace"
                "rove/tests/agent-default-reporter"
                "rove/tests/rove-ros-exit-codes"
                "rove/tests/rove-command"
