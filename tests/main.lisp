@@ -96,6 +96,8 @@
                       cli-help, github-annotations, agent-default-reporter~%")))
   (when (find-package "QL")             ; Fork: rove.ros needs Quicklisp.
     (assert (rove:run :rove/tests/rove-ros-exit-codes)))
+  #+sbcl
+  (assert (rove:run :rove/tests/backtrace))
   (assert (rove:run :rove/tests/rove-command))
   #+(and sbcl unix)
   (assert (rove:run :rove/tests/installer-fixes))
