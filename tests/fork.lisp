@@ -1,28 +1,51 @@
 (defpackage #:rove/tests/fork
   (:use #:cl #:rove)
-  (:import-from #:process-protocol)
   (:import-from #:rove/reporter/junit
-                #:write-junit-report))
+                #:write-junit-report)
+  (:export #:environment-changeable-p))
 (in-package #:rove/tests/fork)
 
 ;;; What the egao1980 fork keeps on top of upstream Rove.
 
+;;; ABCL has no setter of its own. The tests of cl-stack-rove, which brings one,
+;;; run this suite there.
+(defun environment-changeable-p ()
+  (handler-case (progn (with-local-envs '(("ROVE_SETTER_PROBE" . "x")) t))
+    (environment-setter-missing () nil)))
+
 (deftest local-env-restores-absence-and-duplicates
-  (let* ((key "ROVE_LOCAL_ENV_RESTORE_TEST")
-         (original (process-protocol:environment-variable key)))
-    (unwind-protect
-         (progn
-           (process-protocol:unset-environment-variable key)
-           (catch 'done
-             (with-local-envs (list (cons key "first") (cons key "second"))
-               (ok (equal "second" (process-protocol:environment-variable key)))
-               (throw 'done t)))
-           (ok (null (process-protocol:environment-variable key)))
-           (setf (process-protocol:environment-variable key) "prior")
-           (with-local-envs (list (cons key "temporary"))
-             (ok (equal "temporary" (process-protocol:environment-variable key))))
-           (ok (equal "prior" (process-protocol:environment-variable key))))
-      (setf (process-protocol:environment-variable key) original))))
+  (if (environment-changeable-p)
+      (let* ((key "ROVE_LOCAL_ENV_RESTORE_TEST")
+             (original (uiop:getenv key)))
+        (unwind-protect
+             (progn
+               (funcall *environment-setter* key nil)
+               (catch 'done
+                 (with-local-envs (list (cons key "first") (cons key "second"))
+                   (ok (equal "second" (uiop:getenv key)))
+                   (throw 'done t)))
+               (ok (null (uiop:getenv key)))
+               (funcall *environment-setter* key "prior")
+               (with-local-envs (list (cons key "temporary"))
+                 (ok (equal "temporary" (uiop:getenv key))))
+               (ok (equal "prior" (uiop:getenv key))))
+          (funcall *environment-setter* key original)))
+      (skip "no environment setter: load cl-stack-rove")))
+
+(deftest environment-setter-is-a-hook
+  (let ((calls '()))
+    (let ((*environment-setter* (lambda (name value) (push (list name value) calls))))
+      (with-local-envs '(("ROVE_SETTER_HOOK_TEST" . "x")) nil))
+    (ok (equal '(("ROVE_SETTER_HOOK_TEST" "x") ("ROVE_SETTER_HOOK_TEST" nil))
+               (reverse calls)))))
+
+(deftest missing-environment-setter-says-what-to-load
+  (ok (search "\"cl-stack-rove\""
+              (princ-to-string (make-condition 'environment-setter-missing :name "X"))))
+  #+abcl
+  (let ((*environment-setter* #'rove/misc/env::change-environment-variable))
+    (ok (signals (with-local-envs '(("ROVE_SETTER_HOOK_TEST" . "x")) nil)
+                 'environment-setter-missing))))
 
 (defun junit-xml (tests &rest args)
   (with-output-to-string (s)
