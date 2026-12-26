@@ -44,7 +44,9 @@
            #:failed-assertion
            #:pending-assertion
            #:passed-test
-           #:failed-test))
+           #:failed-test
+           #:leaf-assertions
+           #:skipped-p))
 (in-package #:rove/core/result)
 
 (defvar *print-assertion* nil)
@@ -227,3 +229,20 @@
 
 (defclass passed-test (test passed) ())
 (defclass failed-test (test failed) ())
+
+(defun leaf-assertions (test)
+  "All assertions recorded under TEST, including those in nested TESTING blocks."
+  (loop for object in (test-results test)
+        if (typep object 'test)
+          append (leaf-assertions object)
+        else
+          collect object))
+
+(defun skipped-p (object)
+  "True when OBJECT is a skip, or a test that did nothing but skip. Such a test
+is a PASSED-TEST: it does not fail the run, but reports must not call it passed."
+  (or (typep object 'pending)
+      (and (typep object 'passed-test)
+           (let ((assertions (leaf-assertions object)))
+             (and assertions
+                  (every (lambda (assertion) (typep assertion 'pending)) assertions))))))

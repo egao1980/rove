@@ -81,14 +81,6 @@ written as \\uXXXX so nothing is lost."
 (defun child-tests (test)
   (remove-if-not (lambda (object) (typep object 'test)) (children test)))
 
-(defun leaf-assertions (test)
-  "All assertions recorded under TEST, including those in nested TESTING blocks."
-  (loop for object in (children test)
-        if (typep object 'test)
-          append (leaf-assertions object)
-        else
-          collect object))
-
 (defun test-seconds (test)
   (/ (or (test-duration test) 0) 1000.0))
 
@@ -162,13 +154,12 @@ written as \\uXXXX so nothing is lost."
                   append (plan-messages child)))))
 
 (defun testcase-status (test)
-  (let ((assertions (leaf-assertions test)))
-    (cond
-      ((or (typep test 'failed-test)
-           (some (lambda (a) (typep a 'failed)) assertions))
-       :failed)
-      ((and assertions (every (lambda (a) (typep a 'pending)) assertions)) :skipped)
-      (t :passed))))
+  (cond
+    ((or (typep test 'failed-test)
+         (some (lambda (a) (typep a 'failed)) (leaf-assertions test)))
+     :failed)
+    ((skipped-p test) :skipped)
+    (t :passed)))
 
 (defun failure-text (test)
   (with-output-to-string (out)

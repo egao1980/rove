@@ -78,6 +78,9 @@ Rove shortens long values. To see more of them, bind `*print-length*` and
 ;-> - Skipped for now.
 ```
 
+A deftest that only skips does not fail the run. Every reporter counts it as
+skipped, not as passed. A deftest that also checks something counts as passed.
+
 See [Snapshots](snapshots.md#matches-value-string-literal) for assertions that compare against a saved value.
 
 ## Defining tests
@@ -226,7 +229,7 @@ from compilation, loading, and tests go to the file named by `log`.
 | `fail`, `error`, `timeout` | `package`, `test`, `descriptions` (an array of enclosing testing descriptions), `file`, `line`, and `form`. Assertion records also include `description` and `values`. Errors include `condition`, and errors signalled by suite setup or teardown include `phase`. |
 | `plan-mismatch` | The same location and test fields, plus `planned` and `actual` counts. |
 | `load-error` | `system` (the requested system or file), `condition`, and `file`. |
-| `total` | `tests` (passed plus failed), `passed`, `failed`, `skipped`, elapsed `seconds`, boolean `ok`, and the `log` path. |
+| `total` | `tests` (passed, failed and skipped together), `passed`, `failed`, `skipped`, elapsed `seconds`, boolean `ok`, and the `log` path. |
 
 Package and test names are lowercase. The `test` field holds the name without
 a package prefix, or `null` outside a deftest. Unavailable package, form, file, and line fields are
