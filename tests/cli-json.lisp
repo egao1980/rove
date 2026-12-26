@@ -134,6 +134,20 @@
              (ok (search marker log) marker))))))
    :preload nil))
 
+(deftest json-total-counts-skip-only-deftests
+  (rove/tests/quiet-reporter::call-with-fixture
+   "(deftest only-skips (skip \"no broker\"))
+    (deftest good (ok t))"
+   (lambda (system)
+     (multiple-value-bind (result records) (json-run system)
+       (let ((total (car (last records))))
+         (ok (eq t result))
+         (ok (= 2 (field total "tests")) "a skipped test is still a test")
+         (ok (= 1 (field total "passed")))
+         (ok (= 0 (field total "failed")))
+         (ok (= 1 (field total "skipped")))
+         (ok (eq t (field total "ok"))))))))
+
 (deftest json-captures-values-at-assertion-time
   (rove/tests/quiet-reporter::call-with-fixture
    "(deftest values-test

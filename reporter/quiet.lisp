@@ -250,7 +250,7 @@
 (defun print-total (reporter passed failed skipped)
   (let* ((output (reporter-output reporter))
          (stream (reporter-stream reporter))
-         (total (if (zerop failed) passed (+ passed failed skipped)))
+         (total (+ passed failed skipped))
          (seconds (/ (- (get-internal-real-time) (quiet-output-start-time output))
                      internal-time-units-per-second)))
     (finish-output *standard-output*)
@@ -269,9 +269,12 @@
                    (length (rove/core/result:pending-tests reporter))))))
 
 (defun result-counts (results)
-  (values (count-if (lambda (result) (typep result 'rove/core/result:passed)) results)
+  (values (count-if (lambda (result)
+                      (and (typep result 'rove/core/result:passed)
+                           (not (rove/core/result:skipped-p result))))
+                    results)
           (count-if (lambda (result) (typep result 'rove/core/result:failed)) results)
-          (count-if (lambda (result) (typep result 'rove/core/result:pending)) results)))
+          (count-if #'rove/core/result:skipped-p results)))
 
 (defmethod rove/reporter::finish-report-invocation ((invocation quiet-invocation) results)
   (let ((reporter (rove/reporter::invocation-load-stats invocation)))

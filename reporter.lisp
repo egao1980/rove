@@ -11,7 +11,7 @@
   (:import-from #:rove/core/result
                 #:passed
                 #:failed
-                #:pending
+                #:skipped-p
                 #:test
                 #:test-definition
                 #:test-kind
@@ -112,7 +112,8 @@
 
 (defmethod passed-tests ((reporter reporter))
   (if *single-test-summarize-preference*
-      (remove-if-not (lambda (object) (typep object 'passed))
+      (remove-if-not (lambda (object)
+                       (and (typep object 'passed) (not (skipped-p object))))
                      (summary-results reporter))
       (call-next-method)))
 
@@ -124,8 +125,7 @@
 
 (defmethod pending-tests ((reporter reporter))
   (if *single-test-summarize-preference*
-      (remove-if-not (lambda (object) (typep object 'pending))
-                     (summary-results reporter))
+      (remove-if-not #'skipped-p (summary-results reporter))
       (call-next-method)))
 
 (defun make-reporter (style &key (stream *report-stream*))

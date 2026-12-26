@@ -161,7 +161,7 @@
            (ok (search "All 2 tests passed." spec))
            (ok (search "1 test skipped" spec))
            (ok (= 1 (length lines)))
-           (ok (and total (eql 0 (search "TOTAL 2 tests: 2 passed, 0 failed, 1 skipped (" total))))))))))
+           (ok (and total (eql 0 (search "TOTAL 3 tests: 2 passed, 0 failed, 1 skipped (" total))))))))))
 
 (deftest quiet-total-with-failure-and-skip
   (call-with-fixture
@@ -187,6 +187,32 @@
            ;; Source locations are SBCL-only: elsewhere "ERROR setup: ...".
            (ok (eql 0 (search #+sbcl "ERROR setup " #-sbcl "ERROR setup: " (first lines))))
            (ok (and total (eql 0 (search "TOTAL 7 tests: 5 passed, 1 failed, 1 skipped (" total)))
+               total)))))))
+
+(deftest skip-only-deftests-count-as-skipped
+  (call-with-fixture
+   "(deftest only-skips (skip \"no broker\"))
+    (deftest nested-skips (testing \"outer\" (testing \"inner\" (skip \"no broker\"))))
+    (deftest skips-after-a-check (ok t) (skip \"no broker\"))
+    (deftest no-assertions)
+    (deftest good (ok t))"
+   (lambda (system)
+     (dolist (style '(:spec :dot))
+       (multiple-value-bind (result output)
+           (capture-run (lambda () (run system :style style)) :colors nil)
+         (testing (string-downcase style)
+           (ok (eq t result) "a skip does not fail the run")
+           (ok (search "3 tests completed" output))
+           (ok (search "2 tests skipped" output))
+           (when (eq style :spec)
+             (ok (search "All 3 tests passed." output))))))
+     (multiple-value-bind (result output)
+         (capture-run (lambda () (run system :style :quiet)))
+       (let ((total (car (last (output-lines output)))))
+         (when total (read-run-log total))
+         (testing "quiet"
+           (ok (eq t result))
+           (ok (and total (eql 0 (search "TOTAL 5 tests: 3 passed, 0 failed, 2 skipped (" total)))
                total)))))))
 
 (deftest quiet-snapshot-failure

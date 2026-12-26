@@ -194,7 +194,7 @@
       (finish-output *standard-output*)
       (emit reporter
             (list (cons "type" "total")
-                  (cons "tests" (+ passed failed))
+                  (cons "tests" (+ passed failed skipped))
                   (cons "passed" passed)
                   (cons "failed" failed)
                   (cons "skipped" skipped)
