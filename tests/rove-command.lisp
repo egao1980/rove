@@ -84,3 +84,7 @@
                      (check-sbcl-only-runs #'invoke command project definition)
                      (check-snapshot-update #'invoke command project definition))))))
         (uiop:delete-directory-tree root :validate t :if-does-not-exist :ignore)))))
+
+#-sbcl
+(rove:deftest installed-command-runs-with-sbcl-alone
+  (rove:skip "the installed command is checked with SBCL only"))
