@@ -13,9 +13,9 @@
 (define-condition environment-setter-missing (error)
   ((name :initarg :name :reader environment-setter-missing-name))
   (:report (lambda (condition stream)
-             (format stream "Rove cannot change the environment variable ~A on ~A. ~
-                             Load the system \"cl-stack-rove\", or set ~
-                             ROVE:*ENVIRONMENT-SETTER* to a function that can."
+             (format stream "Cannot change the environment variable ~A: ~A cannot set ~
+                             environment variables. ROVE:*ENVIRONMENT-SETTER* can ~
+                             supply a function that does."
                      (environment-setter-missing-name condition)
                      (lisp-implementation-type))))
   (:documentation "This Lisp has no way of its own to change its environment."))

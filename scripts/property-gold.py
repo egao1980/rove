@@ -85,7 +85,7 @@ CASES = [
      lambda v: isinstance(v, str)),
     ("tuple-ordered", st.tuples(st.integers(), st.integers()),
      lambda t: t[0] > t[1]),
-    # Equal choices that must shrink together (cl-stack#606).
+    # Equal choices that must shrink together.
     ("equal-pair-ge-5", st.lists(st.integers(0, 100)),
      lambda l: len(l) == 2 and l[0] == l[1] and l[0] >= 5),
     ("run-of-3", st.text(alphabet="ab"), lambda s: "aaa" in s or "bbb" in s),

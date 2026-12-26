@@ -5,10 +5,7 @@ and adds what is below. Everything else, hooks included, is upstream Rove:
 see [Test hooks](hooks.md) and [Lisp API](api.md).
 
 Dependencies on top of upstream: none for `rove`; `closer-mop` and
-`bordeaux-threads` for the opt-in `rove/mock`. Since 0.16.0 Rove depends on no
-cl-stack system. What needs one is in the separate system
-[`cl-stack-rove`](https://github.com/egao1980/cl-stack-rove), which plugs into
-the hooks here (`*environment-setter*`, below).
+`bordeaux-threads` for the opt-in `rove/mock`.
 
 ## Fixtures
 
@@ -16,8 +13,8 @@ The fork's built-in fixtures (`deffixture`, `with-fixture`, `with-fixtures`)
 are gone. Upstream closed them (fukamachi/rove#79) in favour of the hooks:
 `suite-around`, `each-around`, `each-setup`, `each-teardown`, `system-around`,
 `system-setup`, `system-teardown` ([Test hooks](hooks.md)). Named fixtures
-with a value and a teardown move to a separate `rove-fixtures` system built
-on those hooks (pending, egao1980/cl-stack#1000).
+with a value and a teardown are in the separate system
+[`rove-fixtures`](https://github.com/egao1980/rove-fixtures), built on those hooks.
 
 ## deftest-parametrize (name bindings &body body)
 
@@ -108,9 +105,9 @@ Opt-in system: depend on `"rove/mock"` and use package `rove/mock`.
   again afterwards. They change the environment through
   `rove:*environment-setter*`, a function of a name and a string, or `NIL` to
   unset. The default uses what the Lisp offers (SBCL, CCL, ECL, LispWorks,
-  Miser). ABCL offers nothing: there the default signals
-  `rove:environment-setter-missing`, and loading `cl-stack-rove` sets a setter
-  that works.
+  Miser). On a Lisp that offers nothing (ABCL) the default signals
+  `rove:environment-setter-missing`; set `rove:*environment-setter*` to a
+  function that can do it.
 - `rove:run` called from an ASDF `test-op` perform does not load the already
   loaded system again (no nested `OPERATE`, no recursive-operate warning).
 - Rove scans package-inferred systems whose `:depends-on` uses

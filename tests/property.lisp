@@ -71,7 +71,7 @@
    (list "tuple-ordered"
          (lambda () (gen-tuple (gen-integer) (gen-integer)))
          (lambda (pair) (<= (first pair) (second pair))))
-   ;; Equal choices that must shrink together (cl-stack#606).
+   ;; Equal choices that must shrink together.
    (list "equal-pair-ge-5"
          (lambda () (gen-list (gen-integer :min 0 :max 100)))
          (lambda (l) (not (and (= (length l) 2) (= (first l) (second l))

@@ -37,7 +37,7 @@
        (spec (cl-repository-packager/asdf-plugin:auto-package-spec system-name))
        (result nil))
   ;; One GHCR package per owning repo — never auto-publish *-test secondaries
-  ;; (those are often still ACL-linked to cl-stack-systems).
+  ;; (another repository may own those packages).
   (setf (cl-repository-packager/build-matrix:package-spec-provides spec)
         (list system-name))
   (setf (cl-repository-packager/build-matrix:package-spec-version spec) version)

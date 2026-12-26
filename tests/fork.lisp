@@ -7,8 +7,7 @@
 
 ;;; What the egao1980 fork keeps on top of upstream Rove.
 
-;;; ABCL has no setter of its own. The tests of cl-stack-rove, which brings one,
-;;; run this suite there.
+;;; Not every Lisp has a setter of its own (ABCL has none).
 (defun environment-changeable-p ()
   (handler-case (progn (with-local-envs '(("ROVE_SETTER_PROBE" . "x")) t))
     (environment-setter-missing () nil)))
@@ -30,7 +29,7 @@
                  (ok (equal "temporary" (uiop:getenv key))))
                (ok (equal "prior" (uiop:getenv key))))
           (funcall *environment-setter* key original)))
-      (skip "no environment setter: load cl-stack-rove")))
+      (skip "this Lisp cannot set environment variables")))
 
 (deftest environment-setter-is-a-hook
   (let ((calls '()))
@@ -39,9 +38,10 @@
     (ok (equal '(("ROVE_SETTER_HOOK_TEST" "x") ("ROVE_SETTER_HOOK_TEST" nil))
                (reverse calls)))))
 
-(deftest missing-environment-setter-says-what-to-load
-  (ok (search "\"cl-stack-rove\""
-              (princ-to-string (make-condition 'environment-setter-missing :name "X"))))
+(deftest missing-environment-setter-names-the-hook
+  (let ((message (princ-to-string (make-condition 'environment-setter-missing :name "X"))))
+    (ok (search "cannot set environment variables" message))
+    (ok (search "ROVE:*ENVIRONMENT-SETTER*" message)))
   #+abcl
   (let ((*environment-setter* #'rove/misc/env::change-environment-variable))
     (ok (signals (with-local-envs '(("ROVE_SETTER_HOOK_TEST" . "x")) nil)
@@ -51,7 +51,7 @@
   (with-output-to-string (s)
     (apply #'write-junit-report s tests args)))
 
-;;; cl-stack#881: XML 1.0 stays valid and parsed whitespace is kept.
+;;; XML 1.0 stays valid and parsed whitespace is kept.
 (deftest junit-xml-characters
   (let* ((label (format nil "a~Cb" (code-char 27)))
          (failure (make-instance 'rove/core/result:failed-assertion
