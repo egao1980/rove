@@ -92,7 +92,7 @@
          (assert (rove:run :rove/tests/cli-help))
          (assert (rove:run :rove/tests/github-annotations))
          (assert (rove:run :rove/tests/agent-default-reporter)))
-        (t (format t "~&; Not run without an environment setter (load cl-stack-rove): ~
+        (t (format t "~&; Not run, this Lisp cannot set environment variables: ~
                       cli-help, github-annotations, agent-default-reporter~%")))
   (when (find-package "QL")             ; Fork: rove.ros needs Quicklisp.
     (assert (rove:run :rove/tests/rove-ros-exit-codes)))

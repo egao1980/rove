@@ -154,7 +154,7 @@
     (ok (typep warned 'mock-inline-warning))
     (ok (eq 'inline-answer (mock-error-name warned)))))
 
-;;; What sees the mock of an inlined function or accessor (cl-stack#661).
+;;; What sees the mock of an inlined function or accessor.
 #+sbcl
 (deftest inline-cases-that-see-the-mock
   (handler-bind ((mock-inline-warning #'muffle-warning))
