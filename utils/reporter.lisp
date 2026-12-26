@@ -1,5 +1,4 @@
 (defpackage #:rove/utils/reporter
-  (:import-from #:process-protocol)
   (:use #:cl
         #:rove/core/stats
         #:rove/core/assertion
@@ -31,13 +30,13 @@
           line column))
 
 (defun print-source-location-as-github-url (stream file line)
-  (when (process-protocol:environment-variable "GITHUB_ACTIONS")
+  (when (uiop:getenv "GITHUB_ACTIONS")
     (format stream "~&at https://github.com/~A/blob/~A/~A#L~A~%"
-            (process-protocol:environment-variable "GITHUB_REPOSITORY")
-            (process-protocol:environment-variable "GITHUB_REF_NAME")
+            (uiop:getenv "GITHUB_REPOSITORY")
+            (uiop:getenv "GITHUB_REF_NAME")
             (enough-namestring file
                                (uiop:ensure-directory-pathname
-                                (process-protocol:environment-variable "GITHUB_WORKSPACE")))
+                                (uiop:getenv "GITHUB_WORKSPACE")))
             line)))
 
 (defun print-source-location (stream assertion &key (type :file))
@@ -114,8 +113,8 @@
                              (with-indent (stream +4)
                                (print-source-location stream f
                                                       :type
-                                                      (if (and (process-protocol:environment-variable "GITHUB_ACTIONS")
-                                                               (plusp (length (or (process-protocol:environment-variable "GITHUB_WORKSPACE") ""))))
+                                                      (if (and (uiop:getenv "GITHUB_ACTIONS")
+                                                               (plusp (length (or (uiop:getenv "GITHUB_WORKSPACE") ""))))
                                                           :github
                                                           :file)))))
                          (fresh-line stream)

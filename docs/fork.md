@@ -4,10 +4,11 @@ This fork tracks [fukamachi/rove](https://github.com/fukamachi/rove) `master`
 and adds what is below. Everything else, hooks included, is upstream Rove:
 see [Test hooks](hooks.md) and [Lisp API](api.md).
 
-Dependencies on top of upstream: `process-protocol` (environment variables),
-and for the opt-in `rove/mock`, `closer-mop` and `concurrency-protocol`.
-Because of that, the standalone `rove` installer (`scripts/rove-installer.sh`)
-needs those systems on the ASDF registry; use `cl-repo` or `rove:run`.
+Dependencies on top of upstream: none for `rove`; `closer-mop` and
+`bordeaux-threads` for the opt-in `rove/mock`. Since 0.16.0 Rove depends on no
+cl-stack system. What needs one is in the separate system
+[`cl-stack-rove`](https://github.com/egao1980/cl-stack-rove), which plugs into
+the hooks here (`*environment-setter*`, below).
 
 ## Fixtures
 
@@ -97,14 +98,19 @@ Opt-in system: depend on `"rove/mock"` and use package `rove/mock`.
 - `with-mocked-methods ((name-or-(name :as var) {qualifier}* lambda-list . body)*)`: a `defmethod` for the extent of the body. A method with the same qualifiers and specializers is replaced and put back; `call-next-method` works; a generic function that did not exist is removed again.
 - Inspect: `mock-calls` (`mock-call-args` `mock-call-values` `mock-call-returned-p` `mock-call-thread`), `mock-call-count`, `mock-called-p`, `mock-call-args-list`, `mock-last-call-args`, `mock-called-with-p`, `mock-called-once-with-p`, `mock-any-call-p`, `mock-reset`. Arguments compare with `equal`. `make-mock` + `mock-function` give a standalone recording callback.
 - Restore: the original definition or method comes back on any exit (`unwind-protect`), errors and `throw` included. Nested mocks of the same name restore in order.
-- Threads: the swap is global. Every thread sees the mock while the form runs, and calls from all threads are recorded under a lock, with the calling thread (`concurrency-protocol:current-thread`). Do not mock the same name from two threads at once.
+- Threads: the swap is global. Every thread sees the mock while the form runs, and calls from all threads are recorded under a lock, with the calling thread (`bt2:current-thread`). Do not mock the same name from two threads at once.
 - Compiled-in calls: a caller that inlined the function (`declaim inline`, a compiler macro, SBCL source transforms such as `defstruct` accessors) keeps the original. So does code compiled while the mock is in place. The mock signals `mock-inline-warning` for such names. Calls declared `notinline`, `funcall` / `apply` of a symbol held in a variable, and `(fdefinition 'name)` see the mock. On SBCL, code compiled in the same file as the `defun` may trust the function's derived return type: keep mocked functions and their callers in different files, or return values of the same type. On ECL, a call to a function defined in the same file is a direct call: declare the function `notinline` to mock it there.
 - Errors: `mock-error` for macros, special operators, `COMMON-LISP` functions and plain functions given to `with-mocked-methods`; `mock-undefined-function` (restart `create-function`, or `:create t`) for an undefined name.
 
 ## Smaller changes
 
-- `with-local-envs` (and `run :env`) goes through `process-protocol`; a name
-  that was unset before is unset again afterwards.
+- `with-local-envs` (and `run :env`): a name that was unset before is unset
+  again afterwards. They change the environment through
+  `rove:*environment-setter*`, a function of a name and a string, or `NIL` to
+  unset. The default uses what the Lisp offers (SBCL, CCL, ECL, LispWorks,
+  Miser). ABCL offers nothing: there the default signals
+  `rove:environment-setter-missing`, and loading `cl-stack-rove` sets a setter
+  that works.
 - `rove:run` called from an ASDF `test-op` perform does not load the already
   loaded system again (no nested `OPERATE`, no recursive-operate warning).
 - Rove scans package-inferred systems whose `:depends-on` uses

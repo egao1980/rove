@@ -1,6 +1,5 @@
 (uiop:define-package #:rove
   (:nicknames #:rove/main)
-  (:import-from #:process-protocol)
   (:use #:cl)
   (:use-reexport #:rove/core/assertion)
   (:use-reexport #:rove/core/test)
@@ -48,6 +47,10 @@
                 #:snapshot-failure-p)
   (:import-from #:rove/misc/color
                 #:*enable-colors*)
+  (:import-from #:rove/misc/env
+                #:*environment-setter*
+                #:environment-setter-missing
+                #:set-environment-variable)
   (:import-from #:rove/reporter/spec
                 #:spec-reporter)
   (:import-from #:rove/reporter/dot)
@@ -72,7 +75,9 @@
            #:*default-env*
 
            #:plan
-           #:*enable-colors*))
+           #:*enable-colors*
+           #:*environment-setter*
+           #:environment-setter-missing))
 (in-package #:rove/main)
 
 (defvar *default-env* '())
@@ -84,14 +89,14 @@
   "Reporter for RUN. :AUTO selects the reporter from the environment at run time.")
 
 (defun env-nonempty (name)
-  (let ((value (process-protocol:environment-variable name)))
+  (let ((value (uiop:getenv name)))
     (and value (plusp (length value)) value)))
 
 (defun agent-environment-p ()
-  (and (not (equal (process-protocol:environment-variable "ROVE_AGENT") "0"))
-       (or (equal (process-protocol:environment-variable "CLAUDECODE") "1")
+  (and (not (equal (uiop:getenv "ROVE_AGENT") "0"))
+       (or (equal (uiop:getenv "CLAUDECODE") "1")
            (env-nonempty "CODEX_THREAD_ID")
-           (equal (process-protocol:environment-variable "AGENT") "1"))))
+           (equal (uiop:getenv "AGENT") "1"))))
 
 (defun resolve-default-reporter ()
   (cond ((not (eq *default-reporter* :auto)) *default-reporter*)
@@ -99,7 +104,8 @@
         (t :spec)))
 
 (defmacro with-local-envs (env &body body)
-  "Bind environment entries in order and restore them, including absent names."
+  "Bind environment entries in order and restore them, including absent names.
+Sets and unsets through *ENVIRONMENT-SETTER*."
   (let ((saved (gensym "SAVED"))
         (pair (gensym "PAIR"))
         (name (gensym "NAME"))
@@ -109,12 +115,12 @@
             (progn
               (dolist (,pair ,env)
                 (let* ((,name (car ,pair))
-                       (,old (process-protocol:environment-variable ,name)))
-                  (setf (process-protocol:environment-variable ,name) (cdr ,pair))
+                       (,old (uiop:getenv ,name)))
+                  (set-environment-variable ,name (cdr ,pair))
                   (push (cons ,name ,old) ,saved)))
               ,@body)
          (dolist (,pair ,saved)
-           (setf (process-protocol:environment-variable (car ,pair)) (cdr ,pair)))))))
+           (set-environment-variable (car ,pair) (cdr ,pair)))))))
 
 (defgeneric run-test (test-name &key style)
   (:documentation "Run a single test function."))

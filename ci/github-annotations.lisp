@@ -6,7 +6,6 @@
                 #:failed #:assertion-description #:assertion-reason #:assertion-source-location
                 #:test-definition #:definition-name #:failed-tests)
   (:import-from #:uiop)
-  (:import-from #:process-protocol)
   (:import-from #:rove/reporter)
   (:import-from #:rove/reporter/quiet #:resolve-stream)
   (:import-from #:rove/utils/reporter #:package-qualified-name)
@@ -27,7 +26,7 @@
   (when *annotation-run-active*
     (return-from call-with-annotation-output (funcall function nil)))
   (let* ((output (when (and (not (rove/core/stats::deftest-context-p *stats*))
-                            (equal (process-protocol:environment-variable "GITHUB_ACTIONS") "true"))
+                            (equal (uiop:getenv "GITHUB_ACTIONS") "true"))
                    (annotation-error-stream)))
          (*annotation-run-active* t))
     (funcall function output)))
@@ -50,7 +49,7 @@
                    (t (write-char char stream))))))
 
 (defun workspace-directory ()
-  (let ((value (let ((v (process-protocol:environment-variable "GITHUB_WORKSPACE")))
+  (let ((value (let ((v (uiop:getenv "GITHUB_WORKSPACE")))
                  (and v (plusp (length v)) v))))
     (when value
       (let ((path (uiop:ensure-directory-pathname (uiop:parse-native-namestring value))))

@@ -1,5 +1,7 @@
 (defpackage :rove/tests/main
-  (:use :cl))
+  (:use :cl)
+  (:import-from :rove/tests/fork
+   :environment-changeable-p))
 (in-package :rove/tests/main)
 
 (rove:deftest example-test
@@ -75,7 +77,6 @@
   (assert (rove:run :rove/tests/print-case))
   (assert (rove:run :rove/tests/quiet-line-start))
   (assert (rove:run :rove/tests/cli-entry))
-  (assert (rove:run :rove/tests/cli-help))
   (assert (rove:run :rove/tests/cli-json))
   (assert (rove:run :rove/tests/cli-select))
   (assert (rove:run :rove/tests/cli-target))
@@ -86,16 +87,17 @@
   (assert (rove:run :rove/tests/cli-bail))
   (assert (rove:run :rove/tests/cli-randomize))
   (assert (rove:run :rove/tests/run-logic-in-core))
-  (assert (rove:run :rove/tests/github-annotations))
-  (assert (rove:run :rove/tests/agent-default-reporter))
+  ;; Fork: these change environment variables.
+  (cond ((environment-changeable-p)
+         (assert (rove:run :rove/tests/cli-help))
+         (assert (rove:run :rove/tests/github-annotations))
+         (assert (rove:run :rove/tests/agent-default-reporter)))
+        (t (format t "~&; Not run without an environment setter (load cl-stack-rove): ~
+                      cli-help, github-annotations, agent-default-reporter~%")))
   (when (find-package "QL")             ; Fork: rove.ros needs Quicklisp.
     (assert (rove:run :rove/tests/rove-ros-exit-codes)))
-  ;; Fork: not run. Both install Rove as a standalone archive and run it
-  ;; with SBCL alone; the fork's rove needs process-protocol, which the
-  ;; archive does not carry (docs/fork.md).
-  #+(or)
   (assert (rove:run :rove/tests/rove-command))
-  #+(or)
+  #+(and sbcl unix)
   (assert (rove:run :rove/tests/installer-fixes))
   (assert (rove:run :rove/tests/snapshot))
   (assert (rove:run :rove/tests/report))
