@@ -137,22 +137,31 @@
   (ok (signals (with-mocked-functions ((car :returns 1)) nil) 'mock-error))
   (ok (eq #'car (fdefinition 'car))))
 
+(deftest compiler-macro-warning-before-first-call
+  (let ((warnings nil))
+    (handler-bind ((mock-inline-warning
+                     (lambda (c)
+                       (push c warnings)
+                       (muffle-warning c))))
+      (with-mocked-functions ((with-compiler-macro :returns 1))
+        (ok (= 1 (length warnings)))))
+    (when warnings
+      (ok (eq 'with-compiler-macro (mock-error-name (first warnings))))
+      (ok (search "compiler macro" (mock-inline-warning-reason (first warnings)))))))
+
+#+sbcl
 (deftest inline-functions-are-reported
-  (ok (signals (with-mocked-functions ((with-compiler-macro :returns 1)) nil)
-               'mock-inline-warning))
-  #+sbcl
   (let ((warned nil))
     (handler-bind ((mock-inline-warning
                      (lambda (c)
                        (setf warned c)
                        (muffle-warning c))))
       (with-mocked-functions ((inline-answer :returns 0))
-        ;; Called through the name: the mock.
-        (ok (= 0 (funcall 'inline-answer)))
-        ;; Compiled-in copy in CALLS-INLINE-ANSWER: still the original.
+        (ok (= 0 (funcall (fdefinition 'inline-answer))))
         (ok (= 42 (calls-inline-answer)))))
     (ok (typep warned 'mock-inline-warning))
-    (ok (eq 'inline-answer (mock-error-name warned)))))
+    (ok (eq 'inline-answer (mock-error-name warned)))
+    (ok (search "declaimed inline" (mock-inline-warning-reason warned)))))
 
 ;;; What sees the mock of an inlined function or accessor.
 #+sbcl

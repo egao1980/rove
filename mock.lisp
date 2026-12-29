@@ -72,14 +72,11 @@ Calls that see it: a NOTINLINE call, FUNCALL of the symbol held in a ~
 variable, (FUNCALL (FDEFINITION '~S) ...)."
                      (mock-error-name c) (mock-inline-warning-reason c)
                      (mock-error-name c))))
-  (:documentation "The function may be compiled into its callers
-(declaimed inline, a compiler macro, an SBCL source transform such as a
-DEFSTRUCT accessor). Such callers keep the original, also code compiled
-while the mock is in place: on SBCL an inline function is still inlined,
-and (FUNCALL 'ACCESSOR X) with a constant symbol compiles to a direct,
-transformed call. Calls that see the mock: one declared NOTINLINE,
-FUNCALL / APPLY of the symbol held in a variable, and (FDEFINITION
-'NAME)."))
+  (:documentation "The compiler may have expanded this function at its call sites.
+Rove checks for compiler macros on every implementation. On SBCL it
+also checks INLINE declarations and source transforms such as DEFSTRUCT
+accessors. An absent warning does not guarantee that callers use the
+mock. Use NOTINLINE or look up the current definition with FDEFINITION."))
 
 ;;; Mock objects
 
@@ -291,10 +288,13 @@ BINDING is (name [replacement] &key as returns wraps create):
 
 The original definition comes back on any exit from BODY. The swap is
 global: other threads see the mock while BODY runs, and their calls are
-recorded. Callers that compiled the function in (inline, compiler macro,
-SBCL source transform) keep the original, also ones compiled while BODY
-runs; MOCK-INLINE-WARNING reports such names and the calls that do see
-the mock (NOTINLINE, symbol in a variable, FDEFINITION)."
+recorded. A caller can keep an inline expansion even when compiled
+during BODY. A constant symbol in FUNCALL can also be compiled as a
+direct call. Use NOTINLINE, pass the name as a runtime argument, or
+call (FUNCALL (FDEFINITION 'NAME) ...) to reach the replacement.
+
+MOCK-INLINE-WARNING reports compiler macros on every implementation.
+On SBCL it also reports INLINE declarations and source transforms."
   (if (null bindings)
       `(progn ,@body)
       (%expand-function-binding
